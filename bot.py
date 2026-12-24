@@ -154,8 +154,7 @@ async def main():
     if not TOKEN:
         raise RuntimeError("Не задан BOT_TOKEN")
 app = Application.builder().token(TOKEN).build()
-
-    app.add_handler(CommandHandler("start", start))
+app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("setadmin", setadmin))
     app.add_handler(CommandHandler("send", send_command))
