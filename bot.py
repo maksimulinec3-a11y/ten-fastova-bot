@@ -21,7 +21,7 @@ from telegram.ext import (
 
 TOKEN = "9174878200:AAG8lB7X0wqNQBzC4ORHWr_BRHaAL_9N4nM"
 
-OWNER_ID = 0
+OWNER_ID = 8987344203
 OWNER_USERNAME = "Msktvn3437"
 
 PUBLIC_CHANNEL_ID = "@antishepotomFastiv"
