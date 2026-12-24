@@ -20,7 +20,7 @@ from telegram.ext import (
 # =====================================================
 
 # ВСТАВЬ СВОЙ НАСТОЯЩИЙ ТОКЕН МЕЖДУ КАВЫЧКАМИ
-TOKEN = 9174878200:AAGiS5T_FkcKtYXGSowejvRLE_z83YGr5uo
+TOKEN = "9174878200:AAGiS5T_FkcKtYXGSowejvRLE_z83YGr5uo"
 
 # ТВОЙ TELEGRAM-КАНАЛ
 PUBLIC_CHANNEL_ID = "@antishepotomFastiv"
