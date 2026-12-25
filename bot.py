@@ -2277,9 +2277,7 @@ async def callbacks(
                 f"#{row['id']} — "
                 f"{html.escape(row['category'] or '')}\n"
 
-                f"{status_names.get("
-                f"row['status'], "
-                f"row['status'])}\n"
+                f"{status_names.get(row['status'], row['status'])}\n"
 
                 f"🕒 {row['created']}\n\n"
 
