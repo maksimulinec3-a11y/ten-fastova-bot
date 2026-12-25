@@ -26,11 +26,9 @@ from telegram.ext import (
     filters
 )
 
-# ============================================================
-# ТЕНЬ ФАСТОВА 2.1
-# ============================================================
 
-TOKEN = os.getenv"9174878200:AAG8lB7X0wqNQBzC4ORHWr_BRHaAL_9N4nM"
+
+TOKEN = os.getenv("9174878200:AAHCWT1CgExurLw7cHugG_xsuQP0xUguQE8", "")
 OWNER_ID = 8987344203
 DEFAULT_CHANNEL = "@antishepotomFastiv"
 
