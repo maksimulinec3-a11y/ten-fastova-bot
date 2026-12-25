@@ -31,7 +31,7 @@ from telegram.ext import (
 # НАСТРОЙКИ
 # ============================================================
 
-BOT_TOKEN = "9174878200:AAGP93ZS4TrvFADnrx_QX9QDFCXxnz42zYM"
+BOT_TOKEN = "9174878200:AAH113MD1Cj_XbPNTeUK_8tKRjpv34HzSXM"
 
 TOKEN = BOT_TOKEN
 
