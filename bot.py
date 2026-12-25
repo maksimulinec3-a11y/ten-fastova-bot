@@ -31,10 +31,10 @@ from telegram.ext import (
 # НАСТРОЙКИ
 # ============================================================
 
-# ВСТАВЬ СЮДА СВОЙ ТОКЕН
-TOKEN = "9174878200:AAGZKmzVEFAX1cIH3e8ovkufKvEmC0NMUFY"
+BOT_TOKEN = "9174878200:AAGP93ZS4TrvFADnrx_QX9QDFCXxnz42zYM"
 
-# ТВОЙ OWNER ID — НЕ МЕНЯЛ
+TOKEN = BOT_TOKEN
+
 OWNER_ID = 8987344203
 
 DEFAULT_CHANNEL = "@antishepotomFastiv"
@@ -239,6 +239,7 @@ def now():
 
 
 def setting(key, default=""):
+
     row = db.execute(
         "SELECT value FROM settings WHERE key=?",
         (key,)
@@ -251,14 +252,17 @@ def setting(key, default=""):
 
 
 def set_setting(key, value):
+
     db.execute(
         "INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
         (key, str(value))
     )
+
     db.commit()
 
 
 def channel():
+
     return setting(
         "channel",
         DEFAULT_CHANNEL
@@ -266,10 +270,12 @@ def channel():
 
 
 def is_owner(user_id):
+
     return user_id == OWNER_ID
 
 
 def is_admin(user_id):
+
     if not user_id:
         return False
 
@@ -285,6 +291,7 @@ def is_admin(user_id):
 
 
 def is_banned(user_id):
+
     row = db.execute(
         "SELECT 1 FROM bans WHERE user_id=?",
         (user_id,)
@@ -298,6 +305,7 @@ def log_action(
     action,
     request_id=None
 ):
+
     db.execute(
         """
         INSERT INTO logs(
@@ -320,6 +328,7 @@ def log_action(
 
 
 def save_user(user):
+
     db.execute(
         """
         INSERT OR IGNORE INTO users(
@@ -356,6 +365,7 @@ def save_user(user):
 
 
 def get_request(request_id):
+
     return db.execute(
         "SELECT * FROM requests WHERE id=?",
         (request_id,)
@@ -449,96 +459,32 @@ def main_keyboard():
 
         [
             InlineKeyboardButton(
-                "📨 Отправить обращение",
+                "📨 Новое обращение",
                 callback_data="new"
             )
         ],
 
         [
             InlineKeyboardButton(
-                "📖 Анонимный дневник",
-                callback_data="diary"
+                "🌑 Анонимность",
+                callback_data="menu:anon"
             ),
+
             InlineKeyboardButton(
-                "🤫 Исповедь",
-                callback_data="confession"
+                "🎮 Игры",
+                callback_data="menu:games"
             )
         ],
 
         [
             InlineKeyboardButton(
-                "📚 Продолжи историю",
-                callback_data="story"
+                "👥 Сообщество",
+                callback_data="menu:community"
             ),
-            InlineKeyboardButton(
-                "🎡 Колесо фортуны",
-                callback_data="wheel"
-            )
-        ],
 
-        [
             InlineKeyboardButton(
-                "📸 Битва фотографий",
-                callback_data="photo_battle"
-            ),
-            InlineKeyboardButton(
-                "🧠 Анонимный советчик",
-                callback_data="advice"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "💬 Цитата дня",
-                callback_data="quote"
-            ),
-            InlineKeyboardButton(
-                "🏆 Анонимный рейтинг",
-                callback_data="rating_board"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "📦 Секретный ящик",
-                callback_data="secret_box"
-            ),
-            InlineKeyboardButton(
-                "⏳ Машина времени",
-                callback_data="time_machine"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "🎲 Случайная правда",
-                callback_data="truth"
-            ),
-            InlineKeyboardButton(
-                "🚪 Тайная комната",
-                callback_data="secret_room"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "📌 Доска объявлений",
-                callback_data="notice_board"
-            ),
-            InlineKeyboardButton(
-                "📚 История подписчика",
-                callback_data="subscriber_story"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "🕵️ Угадай место",
-                callback_data="guess_place"
-            ),
-            InlineKeyboardButton(
-                "🕰 Капсула времени",
-                callback_data="time_capsule"
+                "🕰 Время",
+                callback_data="menu:time"
             )
         ],
 
@@ -546,459 +492,181 @@ def main_keyboard():
             InlineKeyboardButton(
                 "📂 Мои обращения",
                 callback_data="mine"
-            )
-        ],
+            ),
 
-        [
             InlineKeyboardButton(
                 "🔎 Поиск",
                 callback_data="search"
-            ),
-            InlineKeyboardButton(
-                "⚙️ Настройки",
-                callback_data="settings"
             )
         ],
 
         [
             InlineKeyboardButton(
-                "⭐ Оценить бота",
-                callback_data="rate"
+                "⚙️ Настройки",
+                callback_data="settings"
             ),
+
+            InlineKeyboardButton(
+                "⭐ Оценить",
+                callback_data="rate"
+            )
+        ],
+
+        [
             InlineKeyboardButton(
                 "ℹ️ Помощь",
                 callback_data="help"
             )
         ]
+
     ])
 
 
-def back_keyboard():
+def section_keyboard(section):
 
-    return InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton(
-                "⬅️ В главное меню",
-                callback_data="home"
-            )
-        ]
-    ])
+    menus = {
 
+        "anon": [
 
-# ============================================================
-# КАТЕГОРИИ
-# ============================================================
-
-def categories_keyboard():
-
-    categories = [
-
-        ("💙 Признание", "Признание"),
-        ("👀 Ищу тебя", "Ищу тебя"),
-
-        ("❓ Вопрос", "Вопрос"),
-        ("😤 Накипело", "Накипело"),
-
-        ("🤝 Знакомства", "Знакомства"),
-        ("📰 Новости", "Новости"),
-
-        ("⚠️ Жалобы", "Жалобы"),
-        ("💡 Предложения", "Предложения"),
-
-        ("📦 Другое", "Другое")
-    ]
-
-    buttons = []
-
-    for i in range(
-        0,
-        len(categories),
-        2
-    ):
-
-        row = [
-            InlineKeyboardButton(
-                categories[i][0],
-                callback_data="cat:" + categories[i][1]
-            )
-        ]
-
-        if i + 1 < len(categories):
-
-            row.append(
+            [
                 InlineKeyboardButton(
-                    categories[i + 1][0],
-                    callback_data="cat:" + categories[i + 1][1]
+                    "📖 Анонимный дневник",
+                    callback_data="diary"
                 )
-            )
+            ],
 
-        buttons.append(row)
+            [
+                InlineKeyboardButton(
+                    "🤫 Исповедь",
+                    callback_data="confession"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "🧠 Анонимный советчик",
+                    callback_data="advice"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "📦 Секретный ящик",
+                    callback_data="secret_box"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "🎭 Тайная комната",
+                    callback_data="secret_room"
+                )
+            ],
+
+        ],
+
+        "games": [
+
+            [
+                InlineKeyboardButton(
+                    "🎡 Колесо фортуны",
+                    callback_data="wheel"
+                ),
+
+                InlineKeyboardButton(
+                    "🎲 Случайная правда",
+                    callback_data="truth"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "📸 Битва фотографий",
+                    callback_data="photo_battle"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "🕵️ Угадай место",
+                    callback_data="guess_place"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "🏆 Анонимный рейтинг",
+                    callback_data="rating_board"
+                )
+            ],
+
+        ],
+
+        "community": [
+
+            [
+                InlineKeyboardButton(
+                    "📚 Продолжи историю",
+                    callback_data="story"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "📚 История подписчика",
+                    callback_data="subscriber_story"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "📌 Доска объявлений",
+                    callback_data="notice_board"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "💬 Цитата дня",
+                    callback_data="quote"
+                )
+            ],
+
+        ],
+
+        "time": [
+
+            [
+                InlineKeyboardButton(
+                    "⏳ Машина времени",
+                    callback_data="time_machine"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "🕰 Капсула времени",
+                    callback_data="time_capsule"
+                )
+            ],
+
+        ],
+
+    }
+
+    buttons = menus.get(
+        section,
+        []
+    )
 
     buttons.append([
         InlineKeyboardButton(
-            "⬅️ Назад",
+            "⬅️ В главное меню",
             callback_data="home"
         )
     ])
 
-    return InlineKeyboardMarkup(buttons)
-
-
-# ============================================================
-# АДМИНСКИЕ КНОПКИ
-# ============================================================
-
-def admin_keyboard(request_id):
-
-    return InlineKeyboardMarkup([
-
-        [
-            InlineKeyboardButton(
-                "✅ Принять",
-                callback_data=f"accept:{request_id}"
-            ),
-
-            InlineKeyboardButton(
-                "❌ Отклонить",
-                callback_data=f"reject:{request_id}"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "⭐ Приоритет",
-                callback_data=f"priority:{request_id}"
-            ),
-
-            InlineKeyboardButton(
-                "👤 Профиль",
-                callback_data=f"profile:{request_id}"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "💬 Ответить",
-                callback_data=f"reply:{request_id}"
-            )
-        ]
-    ])
-
-
-# ============================================================
-# /START
-# ============================================================
-
-async def start(
-    update,
-    context
-):
-
-    user = update.effective_user
-
-    save_user(user)
-
-    if not guard(update):
-
-        await deny(update)
-        return
-
-    await update.message.reply_text(
-
-        f"🌑 <b>{BOT_NAME}</b>\n\n"
-        "Добро пожаловать в новое пространство "
-        "Фастова.\n\n"
-
-        "Здесь можно:\n"
-        "• отправлять анонимные истории\n"
-        "• оставлять признания\n"
-        "• играть\n"
-        "• советоваться\n"
-        "• участвовать в рейтингах\n"
-        "• создавать капсулы времени\n\n"
-
-        "👇 <b>Выбирай раздел:</b>",
-
-        parse_mode=ParseMode.HTML,
-        reply_markup=main_keyboard()
-    )
-
-
-# ============================================================
-# ПОМОЩЬ
-# ============================================================
-
-async def help_command(
-    update,
-    context
-):
-
-    if not guard(update):
-
-        await deny(update)
-        return
-
-    await update.message.reply_text(
-
-        "📖 <b>Помощь</b>\n\n"
-
-        "/start — главное меню\n"
-        "/help — помощь\n"
-        "/id — узнать свой ID\n"
-        "/rules — правила\n"
-        "/about — информация о боте\n"
-        "/cancel — отменить действие\n"
-        "/my_requests — мои обращения\n\n"
-
-        "Все специальные разделы находятся "
-        "в главном меню.",
-
-        parse_mode=ParseMode.HTML,
-        reply_markup=main_keyboard()
-    )
-
-
-# ============================================================
-# ID
-# ============================================================
-
-async def id_command(
-    update,
-    context
-):
-
-    if not guard(update):
-
-        await deny(update)
-        return
-
-    await update.message.reply_text(
-
-        f"🆔 Твой Telegram ID:\n"
-        f"<code>{update.effective_user.id}</code>",
-
-        parse_mode=ParseMode.HTML
-    )
-
-
-# ============================================================
-# ПРАВИЛА
-# ============================================================
-
-async def rules_command(
-    update,
-    context
-):
-
-    if not guard(update):
-
-        await deny(update)
-        return
-
-    await update.message.reply_text(
-
-        "📜 <b>Правила Тени Фастова</b>\n\n"
-
-        "1️⃣ Не отправляй спам.\n"
-        "2️⃣ Не публикуй личные данные других людей.\n"
-        "3️⃣ Не угрожай людям.\n"
-        "4️⃣ Не отправляй незаконный контент.\n"
-        "5️⃣ Не выдавай слухи за подтверждённые факты.\n"
-        "6️⃣ Администрация может отклонить публикацию.\n"
-        "7️⃣ Анонимность не означает безответственность.\n\n"
-
-        "🌑 Береги других — и тебя будут беречь.",
-
-        parse_mode=ParseMode.HTML,
-        reply_markup=back_keyboard()
-    )
-
-
-# ============================================================
-# О БОТЕ
-# ============================================================
-
-async def about_command(
-    update,
-    context
-):
-
-    if not guard(update):
-
-        await deny(update)
-        return
-
-    await update.message.reply_text(
-
-        f"🌑 <b>{BOT_NAME}</b>\n\n"
-
-        "Анонимное пространство, "
-        "где можно рассказать то, "
-        "что обычно остаётся невысказанным.\n\n"
-
-        f"📢 Канал: {html.escape(channel())}\n\n"
-
-        "Версия: 2.1",
-
-        parse_mode=ParseMode.HTML,
-        reply_markup=back_keyboard()
-    )
-
-
-# ============================================================
-# ОТМЕНА
-# ============================================================
-
-async def cancel(
-    update,
-    context
-):
-
-    if not guard(update):
-
-        await deny(update)
-        return
-
-    context.user_data.clear()
-
-    await update.message.reply_text(
-        "❌ Действие отменено.",
-        reply_markup=main_keyboard()
-    )
-
-
-# ============================================================
-# МОИ ОБРАЩЕНИЯ
-# ============================================================
-
-async def my_requests_command(
-    update,
-    context
-):
-
-    if not guard(update):
-
-        await deny(update)
-        return
-
-    rows = db.execute(
-        """
-        SELECT *
-        FROM requests
-        WHERE user_id=?
-        ORDER BY id DESC
-        LIMIT 15
-        """,
-        (update.effective_user.id,)
-    ).fetchall()
-
-    if not rows:
-
-        await update.message.reply_text(
-            "📂 У тебя пока нет обращений.",
-            reply_markup=main_keyboard()
-        )
-
-        return
-
-    statuses = {
-
-        "pending":
-            "🕓 На проверке",
-
-        "accepted":
-            "✅ Принято",
-
-        "rejected":
-            "❌ Отклонено",
-
-        "published":
-            "📢 Опубликовано",
-
-        "deleted":
-            "🗑 Удалено",
-
-        "publishing":
-            "📤 Публикуется"
-    }
-
-    text = "📂 <b>Твои обращения</b>\n\n"
-
-    for r in rows:
-
-        text += (
-            f"#{r['id']} — "
-            f"{html.escape(r['category'] or '')}\n"
-            f"{statuses.get(r['status'], r['status'])}\n"
-            f"{r['created']}\n\n"
-        )
-
-    await update.message.reply_text(
-        text,
-        parse_mode=ParseMode.HTML,
-        reply_markup=main_keyboard()
-    )
-
-
-# ============================================================
-# СЛУЧАЙНАЯ ПРАВДА
-# ============================================================
-
-TRUTHS = [
-
-    "🤫 Какой секрет ты никогда никому не рассказывал?",
-
-    "👀 Кто тебе нравится, но ты никогда ему это не скажешь?",
-
-    "😶 О чём ты чаще всего думаешь перед сном?",
-
-    "🔥 Какой самый безумный поступок ты совершал?",
-
-    "💭 Какого человека из прошлого ты иногда вспоминаешь?",
-
-    "😂 Какой самый неловкий момент произошёл с тобой?",
-
-    "❤️ Кому ты хотел бы написать прямо сейчас?",
-
-    "🌑 Что ты скрываешь от большинства людей?",
-
-    "🎭 Когда ты последний раз делал вид, "
-    "что всё хорошо?",
-
-    "🕵️ Если бы никто никогда не узнал — "
-    "что бы ты сделал?"
-]
-
-
-# ============================================================
-# КОЛЕСО ФОРТУНЫ
-# ============================================================
-
-WHEEL = [
-
-    "🎡 Напиши человеку, с которым давно не общался.",
-
-    "🎡 Признайся кому-нибудь в симпатии.",
-
-    "🎡 Сегодня тебе нельзя грустить.",
-
-    "🎡 Расскажи один настоящий секрет.",
-
-    "🎡 Сделай фотографию своего дня.",
-
-    "🎡 Напиши анонимное доброе сообщение.",
-
-    "🎡 Загадай желание.",
-
-    "🎡 Отправь кому-нибудь ❤️.",
-
-    "🎡 Сегодня удача на твоей стороне.",
-
-    "🎡 Тебе выпадает право ничего не делать 10 минут."
-]
-
-
-# ============================================================
+    return InlineKeyboardMarkup(buttons)# ============================================================
 # ЦИТАТЫ
 # ============================================================
 
@@ -1047,6 +715,59 @@ async def callbacks(
 
     await q.answer()
 
+
+    # --------------------------------------------------------
+    # ПОДМЕНЮ
+    # --------------------------------------------------------
+
+    if data.startswith("menu:"):
+
+        section = data.split(
+            ":",
+            1
+        )[1]
+
+        titles = {
+
+            "anon":
+                "🌑 <b>Анонимность</b>\n\n"
+                "Выбери формат, в котором "
+                "хочешь оставить свою историю "
+                "или мысль.",
+
+            "games":
+                "🎮 <b>Игры</b>\n\n"
+                "Немного интерактива и "
+                "случайных заданий.",
+
+            "community":
+                "👥 <b>Сообщество</b>\n\n"
+                "Истории, объявления и "
+                "общие рубрики.",
+
+            "time":
+                "🕰 <b>Время</b>\n\n"
+                "Послания себе в будущее "
+                "и капсулы времени."
+
+        }
+
+        if section in titles:
+
+            await q.edit_message_text(
+
+                titles[section],
+
+                parse_mode=ParseMode.HTML,
+
+                reply_markup=section_keyboard(
+                    section
+                )
+            )
+
+        return
+
+
     # --------------------------------------------------------
     # ГЛАВНОЕ МЕНЮ
     # --------------------------------------------------------
@@ -1062,6 +783,7 @@ async def callbacks(
             "Выбирай раздел 👇",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=main_keyboard()
         )
 
@@ -1081,9 +803,11 @@ async def callbacks(
             "Выбирай любой раздел из меню.\n"
             "Большинство функций полностью анонимны.\n\n"
 
-            "Если хочешь вернуться — нажми кнопку ниже.",
+            "Если хочешь вернуться — "
+            "нажми кнопку ниже.",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1199,7 +923,7 @@ async def callbacks(
 
 
     # --------------------------------------------------------
-    # АНАЛОГ СЕКРЕТНОЙ КОМНАТЫ
+    # ТАЙНАЯ КОМНАТА
     # --------------------------------------------------------
 
     if data == "secret_room":
@@ -1217,6 +941,7 @@ async def callbacks(
 
             "🚪 Иногда лучший секрет — тот, "
             "который никому не причинил вреда."
+
         ]
 
         await q.edit_message_text(
@@ -1266,6 +991,7 @@ async def callbacks(
             "Для отмены: /cancel",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1289,6 +1015,7 @@ async def callbacks(
             "Для отмены: /cancel",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1317,6 +1044,7 @@ async def callbacks(
             "Твоя очередь 👀",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1341,6 +1069,7 @@ async def callbacks(
             "Администрация сможет ответить тебе анонимно.",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1366,10 +1095,14 @@ async def callbacks(
             "личные данные.",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
-        return    # --------------------------------------------------------
+        return
+
+
+    # --------------------------------------------------------
     # МАШИНА ВРЕМЕНИ
     # --------------------------------------------------------
 
@@ -1382,6 +1115,7 @@ async def callbacks(
             "⏳ <b>Машина времени</b>\n\n"
 
             "Напиши сообщение самому себе в будущее.\n"
+
             "Например:\n"
             "«Надеюсь, к тому времени я уже поступил "
             "туда, куда хотел».\n\n"
@@ -1392,6 +1126,7 @@ async def callbacks(
             "Для отмены: /cancel",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1411,8 +1146,9 @@ async def callbacks(
             "🕰 <b>Капсула времени</b>\n\n"
 
             "Напиши послание самому себе.\n"
-            "Это может быть мечта, обещание или "
-            "воспоминание.\n\n"
+
+            "Это может быть мечта, обещание "
+            "или воспоминание.\n\n"
 
             "После этого бот попросит указать, "
             "когда открыть капсулу.\n\n"
@@ -1420,6 +1156,7 @@ async def callbacks(
             "Для отмены: /cancel",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1450,6 +1187,7 @@ async def callbacks(
             "Объявление сначала проверит администрация.",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1479,6 +1217,7 @@ async def callbacks(
             "в отдельную рубрику.",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1510,6 +1249,7 @@ async def callbacks(
                 "Скоро здесь появятся загадки!",
 
                 parse_mode=ParseMode.HTML,
+
                 reply_markup=back_keyboard()
             )
 
@@ -1528,6 +1268,7 @@ async def callbacks(
             "Напиши свой вариант.",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1557,6 +1298,7 @@ async def callbacks(
             "Для отмены: /cancel",
 
             parse_mode=ParseMode.HTML,
+
             reply_markup=back_keyboard()
         )
 
@@ -1688,16 +1430,17 @@ async def callbacks(
 
     if data.startswith("rating:"):
 
-        value = data.split(":", 1)[1]
+        value = data.split(
+            ":",
+            1
+        )[1]
 
         if not value.isdigit():
-
             return
 
         rating = int(value)
 
         if rating < 1 or rating > 5:
-
             return
 
         db.execute(
@@ -1726,315 +1469,59 @@ async def callbacks(
         await q.edit_message_text(
 
             f"⭐ Ты поставил оценку <b>{rating}/5</b>.\n\n"
+
             "Если хочешь, напиши короткий отзыв.\n"
             "Если не хочешь — отправь /skip.",
 
             parse_mode=ParseMode.HTML,
-            reply_markup=back_keyboard()
-        )
-
-        return
-
-
-    # --------------------------------------------------------
-    # НАСТРОЙКИ
-    # --------------------------------------------------------
-
-    if data == "settings":
-
-        row = db.execute(
-            """
-            SELECT notifications
-            FROM users
-            WHERE id=?
-            """,
-            (user_id,)
-        ).fetchone()
-
-        notifications = (
-            row["notifications"]
-            if row
-            else 1
-        )
-
-        button_text = (
-
-            "🔕 Выключить уведомления"
-            if notifications
-
-            else
-
-            "🔔 Включить уведомления"
-        )
-
-        await q.edit_message_text(
-
-            "⚙️ <b>Настройки</b>\n\n"
-            "Уведомления нужны для того, "
-            "чтобы бот мог сообщить тебе "
-            "об изменении статуса обращения.",
-
-            parse_mode=ParseMode.HTML,
-
-            reply_markup=InlineKeyboardMarkup([
-
-                [
-                    InlineKeyboardButton(
-                        button_text,
-                        callback_data="toggle_notifications"
-                    )
-                ],
-
-                [
-                    InlineKeyboardButton(
-                        "⬅️ Назад",
-                        callback_data="home"
-                    )
-                ]
-
-            ])
-        )
-
-        return
-
-
-    # --------------------------------------------------------
-    # УВЕДОМЛЕНИЯ
-    # --------------------------------------------------------
-
-    if data == "toggle_notifications":
-
-        row = db.execute(
-            """
-            SELECT notifications
-            FROM users
-            WHERE id=?
-            """,
-            (user_id,)
-        ).fetchone()
-
-        current = (
-            row["notifications"]
-            if row
-            else 1
-        )
-
-        new_value = 0 if current else 1
-
-        db.execute(
-            """
-            UPDATE users
-            SET notifications=?
-            WHERE id=?
-            """,
-            (
-                new_value,
-                user_id
-            )
-        )
-
-        db.commit()
-
-        await q.edit_message_text(
-
-            "🔔 Уведомления включены."
-            if new_value
-
-            else
-
-            "🔕 Уведомления выключены.",
 
             reply_markup=back_keyboard()
         )
 
-        return
+        return# ============================================================
+# ИСТОРИЯ ПУБЛИКАЦИЙ
+# ============================================================
 
+if data == "history":
 
-    # --------------------------------------------------------
-    # МОИ ОБРАЩЕНИЯ
-    # --------------------------------------------------------
+    rows = db.execute(
+        """
+        SELECT *
+        FROM requests
+        WHERE status='published'
+        ORDER BY id DESC
+        LIMIT 15
+        """
+    ).fetchall()
 
-    if data == "mine":
+    if not rows:
 
-        rows = db.execute(
-            """
-            SELECT *
-            FROM requests
-            WHERE user_id=?
-            ORDER BY id DESC
-            LIMIT 10
-            """,
-            (user_id,)
-        ).fetchall()
+        text = (
+            "📢 <b>История публикаций</b>\n\n"
+            "Пока здесь ничего нет."
+        )
 
-        if not rows:
+    else:
 
-            await q.edit_message_text(
-
-                "📂 У тебя пока нет обращений.",
-
-                reply_markup=back_keyboard()
-            )
-
-            return
-
-        statuses = {
-
-            "pending":
-                "🕓 На проверке",
-
-            "accepted":
-                "✅ Принято",
-
-            "rejected":
-                "❌ Отклонено",
-
-            "published":
-                "📢 Опубликовано"
-        }
-
-        text = "📂 <b>Мои обращения</b>\n\n"
+        text = (
+            "📢 <b>Последние публикации</b>\n\n"
+        )
 
         for row in rows:
 
             text += (
-                f"#{row['id']} — "
+                f"#{row['id']} · "
                 f"{html.escape(row['category'] or '')}\n"
-                f"{statuses.get(row['status'], row['status'])}\n\n"
+                f"{row['published'] or ''}\n\n"
             )
 
-        await q.edit_message_text(
+    await q.edit_message_text(
+        text,
+        parse_mode=ParseMode.HTML,
+        reply_markup=back_keyboard()
+    )
 
-            text,
-
-            parse_mode=ParseMode.HTML,
-            reply_markup=back_keyboard()
-        )
-
-        return
-
-
-    # --------------------------------------------------------
-    # ПОИСК
-    # --------------------------------------------------------
-
-    if data == "search":
-
-        context.user_data["mode"] = "search"
-
-        await q.edit_message_text(
-
-            "🔎 <b>Поиск</b>\n\n"
-            "Отправь слово или фразу, "
-            "которую хочешь найти среди "
-            "своих обращений.",
-
-            parse_mode=ParseMode.HTML,
-            reply_markup=back_keyboard()
-        )
-
-        return
-
-
-    # --------------------------------------------------------
-    # НОВОЕ ОБРАЩЕНИЕ
-    # --------------------------------------------------------
-
-    if data == "new":
-
-        context.user_data["mode"] = "category"
-
-        await q.edit_message_text(
-
-            "📨 <b>Новое обращение</b>\n\n"
-            "Выбери категорию:",
-
-            parse_mode=ParseMode.HTML,
-            reply_markup=categories_keyboard()
-        )
-
-        return
-
-
-    # --------------------------------------------------------
-    # ВЫБОР КАТЕГОРИИ
-    # --------------------------------------------------------
-
-    if data.startswith("cat:"):
-
-        category = data.split(
-            ":",
-            1
-        )[1]
-
-        context.user_data["category"] = category
-        context.user_data["mode"] = "request"
-
-        await q.edit_message_text(
-
-            f"📁 Категория: "
-            f"<b>{html.escape(category)}</b>\n\n"
-
-            "Теперь отправь:\n"
-            "📝 текст\n"
-            "📷 фотографию\n"
-            "🎥 видео\n\n"
-
-            "Для отмены: /cancel",
-
-            parse_mode=ParseMode.HTML,
-            reply_markup=back_keyboard()
-        )
-
-        return
-
-
-    # --------------------------------------------------------
-    # ИСТОРИЯ ПУБЛИКАЦИЙ
-    # --------------------------------------------------------
-
-    if data == "history":
-
-        rows = db.execute(
-            """
-            SELECT *
-            FROM requests
-            WHERE status='published'
-            ORDER BY id DESC
-            LIMIT 15
-            """
-        ).fetchall()
-
-        if not rows:
-
-            text = (
-                "📢 <b>История публикаций</b>\n\n"
-                "Пока здесь ничего нет."
-            )
-
-        else:
-
-            text = (
-                "📢 <b>Последние публикации</b>\n\n"
-            )
-
-            for row in rows:
-
-                text += (
-                    f"#{row['id']} · "
-                    f"{html.escape(row['category'] or '')}\n"
-                    f"{row['published'] or ''}\n\n"
-                )
-
-        await q.edit_message_text(
-
-            text,
-
-            parse_mode=ParseMode.HTML,
-            reply_markup=back_keyboard()
-        )
-
-        return
+    return
 
 
 # ============================================================
@@ -2103,7 +1590,6 @@ async def handle_photo_battle(
         )
 
         return
-
 
     db.execute(
         """
@@ -2341,6 +1827,7 @@ async def handle_text(
     mode = context.user_data.get(
         "mode"
     )
+
 
     # --------------------------------------------------------
     # ДНЕВНИК
@@ -3001,10 +2488,7 @@ async def save_capsule(
 
         parse_mode=ParseMode.HTML,
         reply_markup=main_keyboard()
-    )
-
-
-# ============================================================
+    )# ============================================================
 # ФОТО / ВИДЕО / МЕДИА
 # ============================================================
 
@@ -3012,6 +2496,13 @@ async def handle_media(
     update,
     context
 ):
+
+    # ВАЖНО:
+    # если сообщение пришло в админ-чат,
+    # не отправляем его в пользовательское меню
+
+    if is_admin_chat(update):
+        return
 
     if not guard(update):
 
@@ -3140,7 +2631,10 @@ async def skip_command(
         "⭐ Спасибо за оценку!",
 
         reply_markup=main_keyboard()
-    )# ============================================================
+    )
+
+
+# ============================================================
 # АДМИН: ПРИНЯТИЕ / ОТКЛОНЕНИЕ
 # ============================================================
 
@@ -3158,9 +2652,11 @@ async def admin_accept(
     row = get_request(request_id)
 
     if not row:
+
         await update.callback_query.message.reply_text(
             "❌ Обращение не найдено."
         )
+
         return
 
     if row["status"] != "pending":
@@ -3193,8 +2689,11 @@ async def admin_accept(
     )
 
     await notify_user(
+
         row["user_id"],
-        f"✅ Твоё обращение #{request_id} принято администрацией."
+
+        f"✅ Твоё обращение #{request_id} "
+        "принято администрацией."
     )
 
     await update.callback_query.message.reply_text(
@@ -3255,6 +2754,7 @@ async def admin_reject(
 
         f"❌ Напиши причину отклонения "
         f"обращения #{request_id}.\n\n"
+
         "Или отправь /skip, чтобы отклонить "
         "без причины."
     )
@@ -3306,11 +2806,41 @@ async def publish_request(
             row["category"] or "Другое"
         )
 
+        # Получаем username самого бота
+        # автоматически
+        bot_info = await application.bot.get_me()
+
+        if bot_info.username:
+
+            bot_username = (
+                "@" + bot_info.username
+            )
+
+        else:
+
+            bot_username = "бота"
+
+
+        # ----------------------------------------------------
+        # ТЕКСТ ПУБЛИКАЦИИ
+        # ----------------------------------------------------
+
         final_text = (
+
             f"🌑 <b>Тень Фастова</b>\n\n"
+
             f"📁 {category}\n\n"
-            f"{caption}"
+
+            f"{caption}\n\n"
+
+            f"📨 <i>Отправлено через "
+            f"{html.escape(bot_username)}</i>"
         )
+
+
+        # ----------------------------------------------------
+        # ФОТО
+        # ----------------------------------------------------
 
         if row["media_type"] == "photo":
 
@@ -3325,6 +2855,11 @@ async def publish_request(
                 parse_mode=ParseMode.HTML
             )
 
+
+        # ----------------------------------------------------
+        # ВИДЕО
+        # ----------------------------------------------------
+
         elif row["media_type"] == "video":
 
             await application.bot.send_video(
@@ -3338,6 +2873,11 @@ async def publish_request(
                 parse_mode=ParseMode.HTML
             )
 
+
+        # ----------------------------------------------------
+        # ОБЫЧНЫЙ ТЕКСТ
+        # ----------------------------------------------------
+
         else:
 
             await application.bot.send_message(
@@ -3348,6 +2888,11 @@ async def publish_request(
 
                 parse_mode=ParseMode.HTML
             )
+
+
+        # ----------------------------------------------------
+        # СОХРАНЯЕМ СТАТУС
+        # ----------------------------------------------------
 
         db.execute(
             """
@@ -3372,11 +2917,17 @@ async def publish_request(
 
         db.commit()
 
+
         log_action(
             admin_id,
             "Опубликовал обращение",
             request_id
         )
+
+
+        # ----------------------------------------------------
+        # УВЕДОМЛЕНИЕ АВТОРУ
+        # ----------------------------------------------------
 
         await notify_user(
 
@@ -3386,11 +2937,13 @@ async def publish_request(
             "опубликовано."
         )
 
+
         await message.reply_text(
 
             f"✅ Обращение #{request_id} "
             "успешно опубликовано!"
         )
+
 
     except Exception as e:
 
@@ -3431,6 +2984,7 @@ async def scheduled_publish(
     if row["status"] != "accepted":
         return
 
+
     class FakeMessage:
 
         async def reply_text(
@@ -3438,7 +2992,9 @@ async def scheduled_publish(
             text,
             **kwargs
         ):
+
             log.info(text)
+
 
     await publish_request(
 
@@ -3481,6 +3037,7 @@ async def restore_scheduled(
             ).total_seconds()
 
             if delay < 0:
+
                 delay = 0
 
             app.job_queue.run_once(
@@ -3530,7 +3087,10 @@ async def check_capsules(
                 chat_id=row["user_id"],
 
                 text=(
-                    "🕰 <b>Твоя капсула времени открылась!</b>\n\n"
+
+                    "🕰 <b>Твоя капсула времени "
+                    "открылась!</b>\n\n"
+
                     f"{html.escape(row['content'])}"
                 ),
 
@@ -3568,6 +3128,7 @@ async def process_admin_action(
     if not is_admin(
         update.effective_user.id
     ):
+
         return False
 
     action_data = context.user_data.get(
@@ -3575,6 +3136,7 @@ async def process_admin_action(
     )
 
     if not action_data:
+
         return False
 
     action, request_id = action_data
@@ -3582,13 +3144,16 @@ async def process_admin_action(
     row = get_request(request_id)
 
     if not row:
+
         context.user_data.pop(
             "admin_action",
             None
         )
+
         return False
 
     text = update.message.text.strip()
+
 
     # --------------------------------------------------------
     # ОТКЛОНЕНИЕ
@@ -3628,14 +3193,18 @@ async def process_admin_action(
         if reason:
 
             notification = (
-                f"❌ Обращение #{request_id} отклонено.\n\n"
+
+                f"❌ Обращение #{request_id} "
+                "отклонено.\n\n"
+
                 f"Причина: {reason}"
             )
 
         else:
 
             notification = (
-                f"❌ Обращение #{request_id} отклонено."
+                f"❌ Обращение #{request_id} "
+                "отклонено."
             )
 
         await notify_user(
@@ -3650,12 +3219,13 @@ async def process_admin_action(
 
         await update.message.reply_text(
 
-            f"❌ Обращение #{request_id} отклонено.",
+            f"❌ Обращение #{request_id} "
+            "отклонено."
 
-            reply_markup=main_keyboard()
         )
 
         return True
+
 
     # --------------------------------------------------------
     # ОТВЕТ ПОЛЬЗОВАТЕЛЮ
@@ -3739,6 +3309,11 @@ async def admin_callbacks(
 
     await q.answer()
 
+
+    # --------------------------------------------------------
+    # ПРИНЯТЬ
+    # --------------------------------------------------------
+
     if data.startswith("accept:"):
 
         request_id = data.split(
@@ -3756,6 +3331,11 @@ async def admin_callbacks(
 
         return
 
+
+    # --------------------------------------------------------
+    # ОТКЛОНИТЬ
+    # --------------------------------------------------------
+
     if data.startswith("reject:"):
 
         request_id = data.split(
@@ -3772,6 +3352,11 @@ async def admin_callbacks(
             )
 
         return
+
+
+    # --------------------------------------------------------
+    # ОПУБЛИКОВАТЬ
+    # --------------------------------------------------------
 
     if data.startswith("publish:"):
 
@@ -3795,6 +3380,11 @@ async def admin_callbacks(
 
         return
 
+
+    # --------------------------------------------------------
+    # ОТЛОЖЕННАЯ ПУБЛИКАЦИЯ
+    # --------------------------------------------------------
+
     if data.startswith("schedule:"):
 
         request_id = data.split(
@@ -3803,6 +3393,7 @@ async def admin_callbacks(
         )[1]
 
         if not request_id.isdigit():
+
             return
 
         request_id = int(request_id)
@@ -3845,126 +3436,7 @@ async def admin_callbacks(
             "запланирована через минуту."
         )
 
-        return
-
-    if data.startswith("priority:"):
-
-        request_id = data.split(
-            ":",
-            1
-        )[1]
-
-        if not request_id.isdigit():
-            return
-
-        request_id = int(request_id)
-
-        row = get_request(request_id)
-
-        if not row:
-            return
-
-        new_priority = (
-            0
-            if row["priority"]
-            else 1
-        )
-
-        db.execute(
-            """
-            UPDATE requests
-            SET priority=?
-            WHERE id=?
-            """,
-            (
-                new_priority,
-                request_id
-            )
-        )
-
-        db.commit()
-
-        await q.message.reply_text(
-
-            "⭐ Приоритет установлен."
-            if new_priority
-
-            else
-
-            "Приоритет снят."
-        )
-
-        return
-
-    if data.startswith("profile:"):
-
-        request_id = data.split(
-            ":",
-            1
-        )[1]
-
-        if not request_id.isdigit():
-            return
-
-        row = get_request(
-            int(request_id)
-        )
-
-        if not row:
-            return
-
-        user = db.execute(
-            """
-            SELECT *
-            FROM users
-            WHERE id=?
-            """,
-            (row["user_id"],)
-        ).fetchone()
-
-        if not user:
-            return
-
-        await q.message.reply_text(
-
-            "👤 <b>Профиль автора</b>\n\n"
-            f"ID: <code>{user['id']}</code>\n"
-            f"Имя: "
-            f"{html.escape(user['first_name'] or '')}\n"
-            f"Username: "
-            f"@{html.escape(user['username'] or 'нет')}\n"
-            f"Регистрация: {user['joined']}",
-
-            parse_mode=ParseMode.HTML
-        )
-
-        return
-
-    if data.startswith("reply:"):
-
-        request_id = data.split(
-            ":",
-            1
-        )[1]
-
-        if not request_id.isdigit():
-            return
-
-        context.user_data["admin_action"] = (
-            "reply",
-            int(request_id)
-        )
-
-        await q.message.reply_text(
-
-            f"💬 Напиши ответ пользователю "
-            f"по обращению #{request_id}."
-        )
-
-        return
-
-
-# ============================================================
+        return# ============================================================
 # АДМИНСКИЕ КОМАНДЫ
 # ============================================================
 
@@ -4083,7 +3555,10 @@ async def admins_command(
 
     if not rows:
 
-        text += "Дополнительных администраторов нет."
+        text += (
+            "Дополнительных "
+            "администраторов нет."
+        )
 
     else:
 
@@ -4138,7 +3613,8 @@ async def pending_command(
             "📨 <b>Обращение</b>\n\n"
 
             f"🆔 #{row['id']}\n"
-            f"📁 {html.escape(row['category'] or '')}\n"
+            f"📁 "
+            f"{html.escape(row['category'] or '')}\n"
             f"🕐 {row['created']}\n\n"
 
             f"{html.escape(row['content'] or '')}"
@@ -4203,11 +3679,21 @@ async def stats_command(
 
         "📊 <b>Статистика</b>\n\n"
 
-        f"👥 Пользователей: <b>{users}</b>\n"
-        f"📨 Обращений: <b>{requests}</b>\n"
-        f"🕓 На проверке: <b>{pending}</b>\n"
-        f"📢 Опубликовано: <b>{published}</b>\n"
-        f"⭐ Оценок: <b>{ratings['count']}</b>\n"
+        f"👥 Пользователей: "
+        f"<b>{users}</b>\n"
+
+        f"📨 Обращений: "
+        f"<b>{requests}</b>\n"
+
+        f"🕓 На проверке: "
+        f"<b>{pending}</b>\n"
+
+        f"📢 Опубликовано: "
+        f"<b>{published}</b>\n"
+
+        f"⭐ Оценок: "
+        f"<b>{ratings['count']}</b>\n"
+
         f"⭐ Средняя оценка: "
         f"<b>{ratings['avg'] or 0}/5</b>",
 
@@ -4226,6 +3712,7 @@ async def ownerstats_command(
         return
 
     tables = [
+
         "users",
         "requests",
         "diary",
@@ -4236,14 +3723,19 @@ async def ownerstats_command(
         "time_capsules",
         "photo_battles",
         "notices"
+
     ]
 
-    text = "👑 <b>Расширенная статистика</b>\n\n"
+    text = (
+        "👑 <b>Расширенная "
+        "статистика</b>\n\n"
+    )
 
     for table in tables:
 
         row = db.execute(
-            f"SELECT COUNT(*) AS c FROM {table}"
+            f"SELECT COUNT(*) AS c "
+            f"FROM {table}"
         ).fetchone()
 
         text += (
@@ -4252,7 +3744,9 @@ async def ownerstats_command(
         )
 
     await update.message.reply_text(
+
         text,
+
         parse_mode=ParseMode.HTML
     )
 
@@ -4277,7 +3771,9 @@ async def setchannel_command(
 
         return
 
-    new_channel = context.args[0].strip()
+    new_channel = (
+        context.args[0].strip()
+    )
 
     set_setting(
         "channel",
@@ -4287,7 +3783,9 @@ async def setchannel_command(
     await update.message.reply_text(
 
         f"✅ Канал изменён на "
-        f"<code>{html.escape(new_channel)}</code>",
+        f"<code>"
+        f"{html.escape(new_channel)}"
+        f"</code>",
 
         parse_mode=ParseMode.HTML
     )
@@ -4322,7 +3820,7 @@ async def setadminchat_command(
 
     await update.message.reply_text(
 
-        f"✅ Админ-чат установлен:\n"
+        "✅ Админ-чат установлен:\n"
         f"<code>{html.escape(value)}</code>",
 
         parse_mode=ParseMode.HTML
@@ -4387,7 +3885,8 @@ async def ban_command(
     if not context.args:
 
         await update.message.reply_text(
-            "Использование:\n/ban ID [причина]"
+            "Использование:\n"
+            "/ban ID [причина]"
         )
 
         return
@@ -4401,32 +3900,27 @@ async def ban_command(
     except ValueError:
 
         await update.message.reply_text(
-            "❌ Неверный ID."
+            "❌ ID должен быть числом."
         )
 
         return
 
     reason = " ".join(
         context.args[1:]
-    )
-
-    if not reason:
-        reason = "Без причины"
+    ).strip()
 
     db.execute(
         """
         INSERT OR REPLACE INTO bans(
             user_id,
             reason,
-            admin_id,
             created
         )
-        VALUES(?,?,?,?)
+        VALUES(?,?,?)
         """,
         (
             user_id,
             reason,
-            update.effective_user.id,
             now()
         )
     )
@@ -4434,7 +3928,18 @@ async def ban_command(
     db.commit()
 
     await update.message.reply_text(
-        f"🚫 Пользователь {user_id} заблокирован."
+
+        f"🚫 Пользователь "
+        f"<code>{user_id}</code> заблокирован."
+
+        + (
+            f"\nПричина: "
+            f"{html.escape(reason)}"
+            if reason
+            else ""
+        ),
+
+        parse_mode=ParseMode.HTML
     )
 
 
@@ -4465,7 +3970,7 @@ async def unban_command(
     except ValueError:
 
         await update.message.reply_text(
-            "❌ Неверный ID."
+            "❌ ID должен быть числом."
         )
 
         return
@@ -4478,11 +3983,12 @@ async def unban_command(
     db.commit()
 
     await update.message.reply_text(
-        f"✅ Пользователь {user_id} разблокирован."
-    )
 
+        f"✅ Пользователь "
+        f"<code>{user_id}</code> разблокирован.",
 
-# ============================================================
+        parse_mode=ParseMode.HTML
+    )# ============================================================
 # ДОБАВЛЕНИЕ ЦИТАТЫ
 # ============================================================
 
@@ -4827,7 +4333,7 @@ async def userinfo_command(
 
 
 # ============================================================
-# ПРОВЕРКА КОМАНДЫ /ID
+# ПРОВЕРКА СТАТУСА
 # ============================================================
 
 async def admin_status_command(
@@ -4906,7 +4412,7 @@ async def post_init(
 
 def main():
 
-    if not TOKEN or TOKEN == "ВСТАВЬ_СЮДА_СВОЙ_ТОКЕН":
+    if not TOKEN or TOKEN == "ВСТАВЬ_СЮДА_СВОЙ_НОВЫЙ_ТОКЕН":
 
         raise RuntimeError(
             "Не указан TOKEN. "
@@ -4925,9 +4431,10 @@ def main():
         .build()
     )
 
-    # --------------------------------------------------------
+
+    # ========================================================
     # ОСНОВНЫЕ КОМАНДЫ
-    # --------------------------------------------------------
+    # ========================================================
 
     application.add_handler(
         CommandHandler(
@@ -4976,7 +4483,6 @@ def main():
             "skip",
             skip_command
         )
-
     )
 
     application.add_handler(
@@ -4986,9 +4492,17 @@ def main():
         )
     )
 
-    # --------------------------------------------------------
+
+    # ========================================================
     # АДМИНСКИЕ КОМАНДЫ
-    # --------------------------------------------------------
+    # ========================================================
+
+    application.add_handler(
+        CommandHandler(
+            "admin",
+            admin_command
+        )
+    )
 
     application.add_handler(
         CommandHandler(
@@ -5109,9 +4623,10 @@ def main():
         )
     )
 
-    # --------------------------------------------------------
+
+    # ========================================================
     # CALLBACK-КНОПКИ
-    # --------------------------------------------------------
+    # ========================================================
 
     application.add_handler(
         CallbackQueryHandler(
@@ -5126,9 +4641,10 @@ def main():
         )
     )
 
-    # --------------------------------------------------------
+
+    # ========================================================
     # ФОТО И ВИДЕО
-    # --------------------------------------------------------
+    # ========================================================
 
     application.add_handler(
         MessageHandler(
@@ -5137,9 +4653,10 @@ def main():
         )
     )
 
-    # --------------------------------------------------------
+
+    # ========================================================
     # ТЕКСТ
-    # --------------------------------------------------------
+    # ========================================================
 
     application.add_handler(
         MessageHandler(
@@ -5149,9 +4666,10 @@ def main():
         )
     )
 
-    # --------------------------------------------------------
+
+    # ========================================================
     # ОШИБКИ
-    # --------------------------------------------------------
+    # ========================================================
 
     application.add_error_handler(
         error_handler
@@ -5175,9 +4693,18 @@ async def process_text_router(
     context
 ):
 
-    # Сначала проверяем действие администратора
+    user = update.effective_user
+
+    if not user:
+        return
+
+
+    # --------------------------------------------------------
+    # АДМИНСКОЕ ДЕЙСТВИЕ
+    # --------------------------------------------------------
+
     if is_admin(
-        update.effective_user.id
+        user.id
     ):
 
         handled = await process_admin_action(
@@ -5188,7 +4715,23 @@ async def process_text_router(
         if handled:
             return
 
-    # Затем обычные пользовательские режимы
+
+        # ----------------------------------------------------
+        # ВАЖНО:
+        # обычный текст в админ-чате
+        # НЕ должен открывать меню пользователя
+        # ----------------------------------------------------
+
+        if is_admin_chat(
+            update
+        ):
+            return
+
+
+    # --------------------------------------------------------
+    # ОБЫЧНЫЙ ПОЛЬЗОВАТЕЛЬ
+    # --------------------------------------------------------
+
     await handle_text(
         update,
         context
