@@ -30,7 +30,7 @@ from telegram.ext import (
 # ТЕНЬ ФАСТОВА 2.1
 # ============================================================
 
-TOKEN = os.getenv("9174878200:AAG8lB7X0wqNQBzC4ORHWr_BRHaAL_9N4nM", "")
+TOKEN = os.getenv"9174878200:AAG8lB7X0wqNQBzC4ORHWr_BRHaAL_9N4nM"
 OWNER_ID = 8987344203
 DEFAULT_CHANNEL = "@antishepotomFastiv"
 
