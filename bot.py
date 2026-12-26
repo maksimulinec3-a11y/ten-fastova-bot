@@ -7865,6 +7865,30 @@ async def ban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode=ParseMode.HTML
     )
     
+async def unban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    is_db_admin = db.execute("SELECT 1 FROM admins WHERE id = ?", (user.id,)).fetchone()
+    if user.id != OWNER_ID and not is_db_admin:
+        await update.message.reply_text("Недостаточно прав.")
+        return
+
+    if not context.args:
+        await update.message.reply_text("Использование: /unban <user_id>")
+        return
+
+    try:
+        target_id = int(context.args[0])
+    except ValueError:
+        await update.message.reply_text("ID должен быть числом. Пример: /unban 123456789")
+        return
+
+    db.execute("DELETE FROM bans WHERE user_id = ?", (target_id,))
+    db.commit()
+    await update.message.reply_text(
+        f"✅ Пользователь <code>{target_id}</code> разбанен.",
+        parse_mode=ParseMode.HTML
+    )
+    
 def main():
 
     if (
