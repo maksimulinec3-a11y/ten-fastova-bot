@@ -4385,7 +4385,7 @@ async def admin_command(
 
     await admin_dashboard_message(
         update
-    )    if not guard(update):
+       if not guard(update):
         await deny(update)
         return
 
