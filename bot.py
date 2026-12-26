@@ -7835,7 +7835,7 @@ async def del_admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db.commit()
     await update.message.reply_text(f"🗑 Пользователь <code>{admin_id}</code> удалён из админов.", parse_mode=ParseMode.HTML)
     
-    def main():
+def main():
 
     if (
         not TOKEN
