@@ -7912,7 +7912,7 @@ def main():
     app.add_handler(
         CommandHandler(
             "admins",
-            admins_command
+            admin_command
         )
     )
 
