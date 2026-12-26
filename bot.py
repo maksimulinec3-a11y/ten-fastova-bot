@@ -7792,7 +7792,50 @@ async def upgrade_command(
 # MAIN
 # ============================================================
 
-def main():
+
+
+async def add_admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if user.id != OWNER_ID:
+        await update.message.reply_text("Только владелец может добавлять админов.")
+        return
+
+    if not context.args:
+        await update.message.reply_text("Использование: /addadmin <user_id>")
+        return
+
+    try:
+        new_admin_id = int(context.args[0])
+    except ValueError:
+        await update.message.reply_text("ID должен быть числом. Пример: /addadmin 123456789")
+        return
+
+    db.execute("INSERT OR IGNORE INTO admins (id) VALUES (?)", (new_admin_id,))
+    db.commit()
+    await update.message.reply_text(f"✅ Пользователь <code>{new_admin_id}</code> добавлен в админы.", parse_mode=ParseMode.HTML)
+
+
+async def del_admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if user.id != OWNER_ID:
+        await update.message.reply_text("Только владелец может удалять админов.")
+        return
+
+    if not context.args:
+        await update.message.reply_text("Использование: /deladmin <user_id>")
+        return
+
+    try:
+        admin_id = int(context.args[0])
+    except ValueError:
+        await update.message.reply_text("ID должен быть числом. Пример: /deladmin 123456789")
+        return
+
+    db.execute("DELETE FROM admins WHERE id = ?", (admin_id,))
+    db.commit()
+    await update.message.reply_text(f"🗑 Пользователь <code>{admin_id}</code> удалён из админов.", parse_mode=ParseMode.HTML)
+    
+    def main():
 
     if (
         not TOKEN
