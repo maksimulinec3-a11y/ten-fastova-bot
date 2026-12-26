@@ -7835,7 +7835,37 @@ async def del_admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db.commit()
     await update.message.reply_text(f"🗑 Пользователь <code>{admin_id}</code> удалён из админов.", parse_mode=ParseMode.HTML)
     
-def main():
+async def ban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    is_db_admin = db.execute("SELECT 1 FROM admins WHERE id = ?", (user.id,)).fetchone()
+    if user.id != OWNER_ID and not is_db_admin:
+        await update.message.reply_text("Недостаточно прав.")
+        return
+
+    if not context.args:
+        await update.message.reply_text("Использование: /ban <user_id> [причина]")
+        return
+
+    try:
+        target_id = int(context.args[0])
+    except ValueError:
+        await update.message.reply_text("ID должен быть числом. Пример: /ban 123456789 спам")
+        return
+
+    reason = " ".join(context.args[1:]) if len(context.args) > 1 else "Не указана"
+    created = datetime.now(timezone.utc).isoformat()
+
+    db.execute(
+        "INSERT OR REPLACE INTO bans (user_id, reason, admin_id, created) VALUES (?, ?, ?, ?)",
+        (target_id, reason, user.id, created)
+    )
+    db.commit()
+    await update.message.reply_text(
+        f"🚫 Пользователь <code>{target_id}</code> забанен.\nПричина: {html.escape(reason)}",
+        parse_mode=ParseMode.HTML
+    )
+    
+    def main():
 
     if (
         not TOKEN
