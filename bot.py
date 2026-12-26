@@ -8143,15 +8143,7 @@ def main():
     # ТЕКСТ
     # ========================================================
 
-    app.add_handler(
-        MessageHandler(
-            filters.TEXT
-            &
-            ~filters.COMMAND,
-            process_text_router
-        )
-    )
-
+ 
 
     # ========================================================
     # ОШИБКИ
