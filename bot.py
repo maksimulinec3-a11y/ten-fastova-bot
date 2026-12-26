@@ -5332,7 +5332,7 @@ async def callbacks(
 
         )
 
-        return            maintenance = setting(
+          maintenance = setting(
                 "maintenance",
                 "0"
             )
