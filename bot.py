@@ -5331,18 +5331,15 @@ async def callbacks(
             ])
 
         )
-
-          maintenance = setting(
+        maintenance = setting(
                 "maintenance",
                 "0"
-            )
-
-            admin_chat = setting(
+        )
+        admin_chat = setting(
                 "admin_chat",
                 ""
-            )
-
-            await q.edit_message_text(
+        )
+        await q.edit_message_text(
 
                 "🔧 <b>Настройки бота</b>\n\n"
 
