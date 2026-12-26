@@ -7889,6 +7889,37 @@ async def unban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode=ParseMode.HTML
     )
     
+async def handle_media(update, context):
+    user = update.effective_user
+    if not user:
+        return
+
+    # Те же проверки, что и в handle_text
+    if is_admin_chat(update):
+        if is_admin(user.id):
+            return
+        return
+
+    if not guard(update):
+        await deny(update)
+        return
+
+    save_user(user)
+
+    msg = update.effective_message
+    if not msg:
+        return
+
+    caption = (msg.caption or "").strip()
+    mode = context.user_data.get("mode")
+
+    if msg.photo:
+        await msg.reply_text("Фото получено!")
+    elif msg.video:
+        await msg.reply_text("Видео получено!")
+    else:
+        await msg.reply_text("Медиафайл получен!")
+        
 def main():
 
     if (
