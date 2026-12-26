@@ -5339,7 +5339,7 @@ async def callbacks(
                 "admin_chat",
                 ""
         )
-        await q.edit_message_text(
+      await q.edit_message_text(
 
                 "🔧 <b>Настройки бота</b>\n\n"
 
@@ -5358,14 +5358,11 @@ async def callbacks(
                     user.id
                 )
 
-     )
+        )
 
-     return
+        return
 
 
-    # ========================================================
-    # НАЗАД В АДМИН-ПАНЕЛЬ
-    # ========================================================
 
     if data == "admin_back":
 
