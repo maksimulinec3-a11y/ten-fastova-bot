@@ -36,7 +36,7 @@ from telegram.ext import (
 # ============================================================
 
 # ТОКЕН БОТА
-TOKEN = "9174878200:AAEDSD5qo9-hjkaTwiZKeDPC3FN7AMKzyFc"
+TOKEN = "9174878200:AAEodSKzJXjT3DjRSodSwk2d1cX2brik5Yk"
 
 # ТВОЙ OWNER ID
 OWNER_ID = 8987344203
