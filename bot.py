@@ -2951,7 +2951,7 @@ async def handle_text(
 
         request_id = await create_request(
 
-            user.id,
+           update,
 
             category,
 
