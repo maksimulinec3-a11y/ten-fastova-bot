@@ -7865,7 +7865,7 @@ async def ban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode=ParseMode.HTML
     )
     
-    def main():
+def main():
 
     if (
         not TOKEN
