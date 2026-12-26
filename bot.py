@@ -7920,6 +7920,7 @@ async def handle_media(update, context):
     else:
         await msg.reply_text("Медиафайл получен!")
         
+
 def main():
 
     if (
@@ -8144,7 +8145,12 @@ def main():
     # ========================================================
 
  
-
+    app.add_handler(
+    MessageHandler(
+        filters.TEXT & ~filters.COMMAND,
+        handle_text
+    )
+    )
     # ========================================================
     # ОШИБКИ
     # ========================================================
