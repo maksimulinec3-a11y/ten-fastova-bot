@@ -8058,7 +8058,7 @@ def main():
     app.add_handler(
         CommandHandler(
             "setadminchat",
-            set_admin_chat_command
+            setadminchat_command
         )
     )
 
