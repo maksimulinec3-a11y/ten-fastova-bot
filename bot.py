@@ -7921,6 +7921,14 @@ async def handle_media(update, context):
         await msg.reply_text("Медиафайл получен!")
         
 
+async def id_command(update, context):
+    chat = update.effective_chat
+    if chat:
+        await update.effective_message.reply_text(
+            f"ID этого чата: <code>{chat.id}</code>",
+            parse_mode="HTML"
+        )
+        
 def main():
 
     if (
@@ -8151,6 +8159,7 @@ def main():
         handle_text
     )
     )
+    app.add_handler(CommandHandler("id", id_command))
     # ========================================================
     # ОШИБКИ
     # ========================================================
