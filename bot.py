@@ -8051,7 +8051,7 @@ def main():
     app.add_handler(
         CommandHandler(
             "setchannel",
-            set_channel_command
+            setchannel_command
         )
     )
 
