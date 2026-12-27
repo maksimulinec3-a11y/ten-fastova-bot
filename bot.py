@@ -3656,14 +3656,43 @@ def is_private_chat(update):
     return chat.type == "private"
 
 
-def is_admin_chat(update):
+def is_admin_chat(update_or_chat):
     """
-    Проверяет, что сообщение отправлено в админский чат.
+    Проверяет, что действие происходит в настроенном админском чате.
+
+    Принимает как Update, так и Chat или числовой chat_id.
+    Это важно, чтобы проверки не падали при вызове из разных
+    обработчиков.
     """
 
-    chat = update.effective_chat
+    if update_or_chat is None:
+        return False
+
+    chat = getattr(
+        update_or_chat,
+        "effective_chat",
+        None,
+    )
+
+    if chat is None and hasattr(
+        update_or_chat,
+        "id",
+    ):
+        chat = update_or_chat
 
     if chat is None:
+        try:
+            chat_id = int(update_or_chat)
+        except (TypeError, ValueError):
+            return False
+    else:
+        chat_id = getattr(
+            chat,
+            "id",
+            None,
+        )
+
+    if chat_id is None:
         return False
 
     admin_chat_id = get_setting(
@@ -3674,7 +3703,7 @@ def is_admin_chat(update):
     if not admin_chat_id:
         return False
 
-    return str(chat.id) == str(
+    return str(chat_id) == str(
         admin_chat_id
     )
 
@@ -21526,7 +21555,7 @@ def can_show_user_interface(update):
     if not user:
         return False
 
-    return not is_admin_chat(update.effective_chat.id)
+    return not is_admin_chat(update)
 
 
 # ============================================================
@@ -21757,19 +21786,57 @@ async def final_text_dispatch(update, context):
     """
     Единая точка обработки обычного текста.
 
-    Порядок:
-    1. Проверка специальных режимов.
-    2. Обработка пользовательских режимов.
-    3. Обработка неизвестного текста.
+    Важное правило:
+    пользовательский интерфейс работает только в личной переписке.
+    Администраторский чат не должен превращать обычные сообщения
+    администраторов в пользовательское меню.
+
+    В админском чате разрешаются только специальные режимы,
+    которые действительно нужны администрации: причины модерации,
+    поиск пользователя, ответы поддержки и подтверждение рассылки.
+    Обычный текст администратора просто игнорируется.
     """
 
-    if not update.effective_user:
+    user = update.effective_user
+    message = update.effective_message
+
+    if user is None or message is None:
         return
 
-    if not update.effective_message:
+    # НИКОГДА не запускаем обычное пользовательское меню в
+    # настроенном админском чате.
+    if is_admin_chat(update):
+        if not require_admin(user.id):
+            return
+
+        # Сначала обслуживаем только реальные административные
+        # текстовые режимы.
+        if await admin_moderation_text_handler(
+            update,
+            context,
+        ):
+            return
+
+        if await admin_security_text_handler(
+            update,
+            context,
+        ):
+            return
+
+        if await support_broadcast_text_handler(
+            update,
+            context,
+        ):
+            return
+
         return
 
-    allowed, reason = can_access_bot(update.effective_user.id)
+    # В группах и каналах пользовательское меню тоже не показываем.
+    chat = update.effective_chat
+    if chat is not None and chat.type != "private":
+        return
+
+    allowed, reason = can_access_bot(user.id)
     if not allowed:
         await safe_reply(update, get_access_error(reason))
         return
@@ -21787,13 +21854,22 @@ async def final_text_dispatch(update, context):
 # ============================================================
 
 async def final_media_dispatch(update, context):
-    if not update.effective_user:
+    user = update.effective_user
+    message = update.effective_message
+
+    if user is None or message is None:
         return
 
-    if not update.effective_message:
+    # В админском чате медиа не должно запускать пользовательское меню.
+    if is_admin_chat(update):
         return
 
-    allowed, reason = can_access_bot(update.effective_user.id)
+    # В группах и каналах пользовательский интерфейс не показываем.
+    chat = update.effective_chat
+    if chat is not None and chat.type != "private":
+        return
+
+    allowed, reason = can_access_bot(user.id)
     if not allowed:
         await safe_reply(update, get_access_error(reason))
         return
@@ -22075,33 +22151,427 @@ def build_application():
 
 
 # ============================================================
-# 301. ЗАЩИТА ОТ НЕОБРАБОТАННЫХ CALLBACK-ЗАПРОСОВ
+# 301. ОСНОВНОЙ РОУТЕР ПОЛЬЗОВАТЕЛЬСКИХ CALLBACK
+# ============================================================
+
+async def core_callback_router(update, context):
+    """
+    Обрабатывает основные кнопки пользовательского интерфейса.
+
+    В предыдущей версии для части callback_data не было
+    зарегистрированного CallbackQueryHandler, поэтому Telegram
+    показывал пользователю сообщение об устаревшей кнопке.
+    """
+
+    query = update.callback_query
+    user = update.effective_user
+
+    if query is None or user is None:
+        return
+
+    data = query.data or ""
+
+    # Не перехватываем callback-и других роутеров.
+    if (
+        data.startswith("admin:")
+        or data.startswith("moderate:")
+        or data.startswith("support:")
+        or data.startswith("broadcast:")
+        or data.startswith("notifications:")
+        or data.startswith("profile_")
+        or data.startswith("anonymous_vote:")
+        or data.startswith("suggestion_")
+        or data.startswith("owner:")
+    ):
+        return
+
+    # Callback из админского чата не должен открывать
+    # пользовательское меню.
+    if is_admin_chat(update):
+        if require_admin(user.id):
+            try:
+                await query.answer()
+            except TelegramError:
+                pass
+        return
+
+    if data == "new_request":
+        await begin_new_request(
+            update,
+            context,
+            edit=True,
+        )
+        return
+
+    if data.startswith("category:"):
+        category = data.split(":", 1)[1]
+        await choose_request_category(
+            update,
+            context,
+            category,
+        )
+        return
+
+    if data == "home":
+        await query.answer()
+        await show_main_menu(
+            update,
+            context,
+            edit=True,
+        )
+        return
+
+    if data == "settings":
+        await query.answer()
+        await show_settings(
+            update,
+            context,
+            edit=True,
+        )
+        return
+
+    if data == "rules":
+        await query.answer()
+        try:
+            await query.edit_message_text(
+                RULES_TEXT,
+                parse_mode=ParseMode.HTML,
+                reply_markup=back_keyboard(),
+            )
+        except TelegramError:
+            await safe_send(
+                context,
+                user.id,
+                RULES_TEXT,
+                parse_mode=ParseMode.HTML,
+                reply_markup=back_keyboard(),
+            )
+        return
+
+    if data == "cancel_action":
+        await cancel_action(
+            update,
+            context,
+        )
+        return
+
+    if data.startswith("my_requests:"):
+        try:
+            page = int(data.split(":", 1)[1])
+        except (ValueError, IndexError):
+            page = 0
+
+        await query.answer()
+        await show_my_requests(
+            update,
+            context,
+            max(0, page),
+        )
+        return
+
+    if data.startswith("language:"):
+        language = data.split(":", 1)[1]
+        await set_language_callback(
+            update,
+            context,
+            language,
+        )
+        return
+
+    if data == "search:start":
+        await query.answer()
+        await begin_public_search(
+            update,
+            context,
+        )
+        return
+
+    if data == "help":
+        await query.answer()
+        await help_command(
+            update,
+            context,
+        )
+        return
+
+    if data.startswith("menu:"):
+        section = data.split(":", 1)[1]
+
+        section_data = {
+            "anonymous": (
+                "🌑 <b>АНОНИМНЫЕ РАЗДЕЛЫ</b>\n\n"
+                "Здесь находятся анонимные функции бота.",
+                [
+                    [
+                        button("🔐 Секретная комната", "feature:secretroom"),
+                        button("📦 Секретный ящик", "feature:secretbox"),
+                    ],
+                    [
+                        button("💡 Предложение", "feature:suggest"),
+                        button("🕰 Капсула времени", "feature:capsule"),
+                    ],
+                    [
+                        button("⬅️ Главное меню", "home"),
+                    ],
+                ],
+            ),
+            "games": (
+                "🎮 <b>ИГРЫ</b>\n\n"
+                "Раздел игр пока не содержит активных игровых кнопок "
+                "в этой версии бота.",
+                [
+                    [
+                        button("⬅️ Главное меню", "home"),
+                    ],
+                ],
+            ),
+            "community": (
+                "👥 <b>СООБЩЕСТВО</b>\n\n"
+                "Здесь доступны функции взаимодействия с сообществом.",
+                [
+                    [
+                        button("⭐ Рейтинг", "feature:rating"),
+                        button("🎯 Задания", "feature:tasks"),
+                    ],
+                    [
+                        button("💬 Поддержка", "support:list"),
+                    ],
+                    [
+                        button("⬅️ Главное меню", "home"),
+                    ],
+                ],
+            ),
+            "time": (
+                "🕰 <b>ВРЕМЯ</b>\n\n"
+                "Функции, связанные со временем.",
+                [
+                    [
+                        button("🕰 Капсула времени", "feature:capsule"),
+                    ],
+                    [
+                        button("⬅️ Главное меню", "home"),
+                    ],
+                ],
+            ),
+        }
+
+        if section not in section_data:
+            await query.answer(
+                "Раздел не найден.",
+                show_alert=True,
+            )
+            return
+
+        text, rows = section_data[section]
+        await query.answer()
+
+        await query.edit_message_text(
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(rows),
+        )
+        return
+
+    if data.startswith("feature:"):
+        feature = data.split(":", 1)[1]
+
+        # Эти функции уже существуют в проекте и вызываются
+        # напрямую после подтверждения callback.
+        feature_map = {
+            "secretroom": secret_room_command,
+            "secretbox": secret_box_command,
+            "suggest": suggestion_command,
+            "capsule": time_capsule_command,
+            "rating": rating_command,
+            "tasks": daily_tasks_command,
+        }
+
+        handler = feature_map.get(feature)
+
+        if handler is None:
+            await query.answer(
+                "Эта функция пока недоступна.",
+                show_alert=True,
+            )
+            return
+
+        await query.answer()
+        await handler(
+            update,
+            context,
+        )
+        return
+
+    # Неизвестный callback оставляем fallback-обработчику.
+    return
+
+
+# ============================================================
+# 302. РОУТЕР КНОПОК ВЛАДЕЛЬЦА
+# ============================================================
+
+async def owner_callback_router(update, context):
+    """
+    Обрабатывает кнопки панели владельца, которые не входят
+    в админский роутер.
+    """
+
+    query = update.callback_query
+    user = update.effective_user
+
+    if query is None or user is None:
+        return
+
+    data = query.data or ""
+
+    if not data.startswith("owner:"):
+        return
+
+    if not is_owner(user.id):
+        await deny_admin_access(update)
+        return
+
+    action = data.split(":", 1)[1]
+
+    if action == "stats":
+        await query.answer()
+        await ownerstats_command(update, context)
+        return
+
+    if action == "admins":
+        await query.answer()
+        await admin_list_command(update, context)
+        return
+
+    if action == "maintenance":
+        current = maintenance_enabled()
+        await query.answer(
+            "Технический режим: "
+            + ("включён." if current else "выключен.")
+        )
+        try:
+            await query.edit_message_text(
+                (
+                    "🔧 <b>ТЕХНИЧЕСКИЙ РЕЖИМ</b>\n\n"
+                    f"Сейчас: <b>{'включён' if current else 'выключен'}</b>\n\n"
+                    "Для изменения используй:\n"
+                    "<code>/maintenance on</code>\n"
+                    "<code>/maintenance off</code>"
+                ),
+                parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup(
+                    [[button("⬅️ Панель владельца", "owner:back")]]
+                ),
+            )
+        except TelegramError:
+            pass
+        return
+
+    if action == "channel":
+        channel = get_channel()
+        await query.answer()
+        try:
+            await query.edit_message_text(
+                (
+                    "📢 <b>НАСТРОЙКИ КАНАЛА</b>\n\n"
+                    f"Текущий канал: <code>{escape_html(str(channel))}</code>\n\n"
+                    "Для изменения используй:\n"
+                    "<code>/setchannel @channel</code>"
+                ),
+                parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup(
+                    [[button("⬅️ Панель владельца", "owner:back")]]
+                ),
+            )
+        except TelegramError:
+            pass
+        return
+
+    if action == "backup":
+        await query.answer("Создаю резервную копию...")
+        await backup_command(update, context)
+        return
+
+    if action == "systeminfo":
+        await query.answer()
+        await systeminfo_command(update, context)
+        return
+
+    if action == "back":
+        await query.answer()
+        stats = get_moderation_statistics()
+        text = (
+            "👑 <b>ПАНЕЛЬ ВЛАДЕЛЬЦА</b>\n\n"
+            f"Пользователей: {stats['users']}\n"
+            f"Ожидают модерации: {stats['pending']}\n"
+            f"Опубликовано: {stats['published']}\n"
+            f"Отклонено: {stats['rejected']}\n\n"
+            "Выбери раздел управления."
+        )
+        await query.edit_message_text(
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=owner_panel_keyboard(),
+        )
+        return
+
+    # В том числе owner:restore:* — если такой callback уже
+    # существует в старом сообщении, не показываем пользовательское меню.
+    await query.answer(
+        "Эта кнопка больше не используется. Открой панель владельца заново.",
+        show_alert=True,
+    )
+
+
+# ============================================================
+# 303. ЗАЩИТА ОТ НЕОБРАБОТАННЫХ CALLBACK-ЗАПРОСОВ
 # ============================================================
 
 async def unhandled_callback_fallback(update, context):
     """
     Последний обработчик callback-запросов.
 
-    Если кнопка не распознана ни одним основным роутером,
-    закрывает индикатор загрузки и сообщает об устаревшей кнопке.
-    Если callback уже подтверждён, Telegram отклонит повторный answer;
-    эту ожидаемую ситуацию мы подавляем.
+    Если старое сообщение содержит callback, которого уже нет
+    в текущей версии, не оставляем пользователя с бесконечным
+    «устаревшая кнопка»: в личном чате открываем актуальное меню.
+    В админском чате пользовательское меню никогда не показываем.
     """
+
     query = getattr(update, "callback_query", None)
+    user = getattr(update, "effective_user", None)
+
     if query is None:
         return
 
     try:
-        await query.answer(
-            "Эта кнопка устарела или больше не поддерживается. "
-            "Открой меню заново.",
-            show_alert=True,
-        )
+        if is_admin_chat(update):
+            await query.answer(
+                "Старая кнопка больше не используется. "
+                "Открой актуальную панель.",
+                show_alert=True,
+            )
+            return
+
+        await query.answer()
+
+        if user is not None:
+            await show_main_menu(
+                update,
+                context,
+                edit=True,
+            )
+
     except TelegramError:
-        # Запрос уже был подтверждён основным обработчиком.
-        pass
+        # Сообщение могло быть удалено/изменено или callback
+        # уже был подтверждён другим обработчиком.
+        try:
+            await query.answer()
+        except Exception:
+            pass
     except Exception:
-        log.exception("Не удалось закрыть необработанный callback.")
+        log.exception(
+            "Не удалось обработать устаревший callback."
+        )
 
 
 # ============================================================
@@ -22127,8 +22597,29 @@ def register_all_handlers(application):
     # Основные сообщения.
     register_final_message_handlers(application)
 
-    # Последняя страховка: отвечает на callback-и, которые не
-    # подошли ни одному зарегистрированному обработчику.
+    # Основные пользовательские callback-и.
+    application.add_handler(
+        CallbackQueryHandler(
+            core_callback_router,
+            pattern=(
+                r"^(new_request|home|settings|rules|cancel_action|help|"
+                r"search:start|category:|my_requests:|language:|menu:|feature:)"
+            ),
+        ),
+        group=20,
+    )
+
+    # Callback-и панели владельца.
+    application.add_handler(
+        CallbackQueryHandler(
+            owner_callback_router,
+            pattern=r"^owner:",
+        ),
+        group=20,
+    )
+
+    # Последняя страховка: отвечает на действительно неизвестные
+    # callback-и.
     application.add_handler(
         CallbackQueryHandler(
             unhandled_callback_fallback,
