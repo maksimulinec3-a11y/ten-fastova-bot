@@ -3360,10 +3360,7 @@ def build_publication_footer():
     Возвращает подпись публикации.
     """
 
-    return get_setting(
-        "publication_footer",
-        "\n\n🌑 Отправлено через «Тень Фастова»",
-    )
+    return "\n\n━━━━━━━━━━━━━━\n🌑 Отправлено через <b>Тень Фастова</b>"
 
 
 def build_publication_text(
@@ -4720,6 +4717,38 @@ def get_admin_chat_id():
         return None
 
 
+async def edit_admin_moderation_message(
+    query,
+    text,
+    keyboard,
+):
+    """
+    Безопасно изменяет сообщение модерации.
+
+    Для фото/видео Telegram требует edit_message_caption,
+    а для обычного сообщения — edit_message_text.
+    """
+
+    message = query.message
+
+    if message is None:
+        return
+
+    if getattr(message, "photo", None) or getattr(message, "video", None):
+        await query.edit_message_caption(
+            caption=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+        return
+
+    await query.edit_message_text(
+        text,
+        parse_mode=ParseMode.HTML,
+        reply_markup=keyboard,
+    )
+
+
 # ============================================================
 # 56. КЛАВИАТУРА МОДЕРАЦИИ
 # ============================================================
@@ -4843,133 +4872,66 @@ async def send_request_to_admins(
     request_id,
 ):
     """
-    Отправляет обращение в админский чат
-    и личные сообщения активным администраторам.
+    Отправляет обращение ТОЛЬКО в настроенный админский чат.
+
+    Личные сообщения администраторам для очереди модерации
+    намеренно не используются.
     """
 
-    request = get_request(
-        request_id
-    )
+    request = get_request(request_id)
 
     if request is None:
         return False
 
-    text = build_admin_request_text(
-        request_id
-    )
+    text = build_admin_request_text(request_id)
 
     if not text:
         return False
 
-    keyboard = moderation_keyboard(
-        request_id
-    )
-
-    delivered = False
-
+    keyboard = moderation_keyboard(request_id)
     admin_chat_id = get_admin_chat_id()
 
-    if admin_chat_id:
-
-        try:
-
-            if request["media_type"] == "photo" and request["file_id"]:
-
-                await context.bot.send_photo(
-                    chat_id=admin_chat_id,
-                    photo=request["file_id"],
-                    caption=text,
-                    reply_markup=keyboard,
-                    parse_mode=ParseMode.HTML,
-                )
-
-            elif request["media_type"] == "video" and request["file_id"]:
-
-                await context.bot.send_video(
-                    chat_id=admin_chat_id,
-                    video=request["file_id"],
-                    caption=text,
-                    reply_markup=keyboard,
-                    parse_mode=ParseMode.HTML,
-                )
-
-            else:
-
-                await context.bot.send_message(
-                    chat_id=admin_chat_id,
-                    text=text,
-                    reply_markup=keyboard,
-                    parse_mode=ParseMode.HTML,
-                )
-
-            delivered = True
-
-        except TelegramError:
-
-            log.exception(
-                "Не удалось отправить обращение в админский чат."
-            )
-
-    for admin_id in get_admin_ids():
-
-        if admin_id == OWNER_ID and admin_chat_id == OWNER_ID:
-            continue
-
-        try:
-
-            if request["media_type"] == "photo" and request["file_id"]:
-
-                await context.bot.send_photo(
-                    chat_id=admin_id,
-                    photo=request["file_id"],
-                    caption=text,
-                    reply_markup=keyboard,
-                    parse_mode=ParseMode.HTML,
-                )
-
-            elif request["media_type"] == "video" and request["file_id"]:
-
-                await context.bot.send_video(
-                    chat_id=admin_id,
-                    video=request["file_id"],
-                    caption=text,
-                    reply_markup=keyboard,
-                    parse_mode=ParseMode.HTML,
-                )
-
-            else:
-
-                await context.bot.send_message(
-                    chat_id=admin_id,
-                    text=text,
-                    reply_markup=keyboard,
-                    parse_mode=ParseMode.HTML,
-                )
-
-            delivered = True
-
-        except Forbidden:
-
-            log.info(
-                "Администратор %s не открыл личный чат с ботом.",
-                admin_id,
-            )
-
-        except TelegramError:
-
-            log.exception(
-                "Ошибка отправки обращения админу %s.",
-                admin_id,
-            )
-
-    if not delivered:
-
+    if not admin_chat_id:
         log.error(
-            "Обращение #%s не удалось отправить ни одному админу.",
+            "Не задан админский чат: обращение #%s не отправлено.",
             request_id,
         )
+        return False
 
-    return delivered
+    try:
+        if request["media_type"] == "photo" and request["file_id"]:
+            await context.bot.send_photo(
+                chat_id=admin_chat_id,
+                photo=request["file_id"],
+                caption=text,
+                reply_markup=keyboard,
+                parse_mode=ParseMode.HTML,
+            )
+        elif request["media_type"] == "video" and request["file_id"]:
+            await context.bot.send_video(
+                chat_id=admin_chat_id,
+                video=request["file_id"],
+                caption=text,
+                reply_markup=keyboard,
+                parse_mode=ParseMode.HTML,
+            )
+        else:
+            await context.bot.send_message(
+                chat_id=admin_chat_id,
+                text=text,
+                reply_markup=keyboard,
+                parse_mode=ParseMode.HTML,
+            )
+
+        return True
+
+    except TelegramError:
+        log.exception(
+            "Не удалось отправить обращение #%s в админский чат %s.",
+            request_id,
+            admin_chat_id,
+        )
+        return False
 
 
 # ============================================================
@@ -11272,7 +11234,7 @@ async def setadminchat_command(
         )
 
         set_setting(
-            "admin_chat_id",
+            "admin_chat",
             str(chat.id),
         )
 
@@ -11327,7 +11289,7 @@ async def systeminfo_command(
     )
 
     admin_chat = get_setting(
-        "admin_chat_id",
+        "admin_chat",
         "",
     )
 
@@ -12700,7 +12662,10 @@ def require_admin(user_id):
     except (TypeError, ValueError):
         return False
 
-    return is_admin(user_id)
+    return (
+        int(user_id) == int(OWNER_ID)
+        or is_admin(user_id)
+    )
 
 
 async def admin_access_or_return(update):
@@ -12710,7 +12675,11 @@ async def admin_access_or_return(update):
 
     user = update.effective_user
 
-    if user is not None and require_admin(user.id):
+    if (
+        user is not None
+        and require_admin(user.id)
+        and is_admin_chat(update)
+    ):
         return True
 
     await deny_admin_access(update)
@@ -13329,18 +13298,26 @@ async def show_admin_request(
 
     try:
 
-        await query.edit_message_text(
+        await edit_admin_moderation_message(
+            query,
             text,
-            parse_mode=ParseMode.HTML,
-            reply_markup=keyboard,
+            keyboard,
         )
 
     except TelegramError:
 
-        await query.answer(
-            "Не удалось открыть обращение.",
-            show_alert=True,
+        log.exception(
+            "Не удалось открыть обращение #%s для модерации.",
+            request_id,
         )
+
+        try:
+            await query.answer(
+                "Не удалось открыть обращение.",
+                show_alert=True,
+            )
+        except TelegramError:
+            pass
 
 
 # ============================================================
@@ -14452,6 +14429,7 @@ async def moderate_profile_callback(
         query is None
         or admin is None
         or not require_admin(admin.id)
+        or not is_admin_chat(update)
     ):
 
         await deny_admin_access(update)
@@ -14565,10 +14543,15 @@ async def moderate_profile_callback(
         ]
     )
 
-    await query.edit_message_text(
+    try:
+        await query.answer()
+    except TelegramError:
+        pass
+
+    await edit_admin_moderation_message(
+        query,
         text,
-        parse_mode=ParseMode.HTML,
-        reply_markup=keyboard,
+        keyboard,
     )
 
 
@@ -15074,7 +15057,10 @@ async def admin_callback_router(
 
         return
 
-    if not require_admin(user.id):
+    if (
+        not require_admin(user.id)
+        or not is_admin_chat(update)
+    ):
 
         await deny_admin_access(update)
         return
@@ -15269,7 +15255,10 @@ async def moderation_callback_router(
     ):
         return
 
-    if not require_admin(user.id):
+    if (
+        not require_admin(user.id)
+        or not is_admin_chat(update)
+    ):
 
         await deny_admin_access(update)
         return
