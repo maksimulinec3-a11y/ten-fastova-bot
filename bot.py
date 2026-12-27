@@ -22611,7 +22611,6 @@ def register_all_handlers(application):
                 r"search:start|category:.+|my_requests:.+|language:.+|menu:.+|feature:.+)$"
             ),
         ),
-        group=20,
     )
 
     # Callback-и панели владельца.
@@ -22620,7 +22619,6 @@ def register_all_handlers(application):
             owner_callback_router,
             pattern=r"^owner:",
         ),
-        group=20,
     )
 
     # Последняя страховка: отвечает на действительно неизвестные
@@ -22630,7 +22628,7 @@ def register_all_handlers(application):
             unhandled_callback_fallback,
             pattern=r"(?s).*",
         ),
-        group=999,
+        group=0,
     )
 
     # Ошибки.
