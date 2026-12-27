@@ -15058,6 +15058,19 @@ async def admin_callback_router(
         else ""
     )
 
+    # Эти callback-и раньше регистрировались отдельными обработчиками
+    # ПОСЛЕ общего admin_callback_router. В python-telegram-bot первый
+    # подходящий обработчик в группе перехватывает update, поэтому
+    # admin:unmute и admin:find_user до отдельных функций не доходили.
+    # Теперь они маршрутизируются здесь, в общем admin-роутере.
+    if action == "unmute":
+        await admin_unmute_callback(update, context)
+        return
+
+    if action == "find_user":
+        await admin_find_user_callback(update, context)
+        return
+
     if action == "panel":
 
         await query.answer()
@@ -17262,18 +17275,9 @@ def register_security_handlers(application):
     application.add_handler(CommandHandler("unwarn", unwarn_command))
     application.add_handler(CommandHandler("security", security_info_command))
     application.add_handler(CommandHandler("mysecurity", my_security_command))
-    application.add_handler(
-        CallbackQueryHandler(
-            admin_unmute_callback,
-            pattern=r"^admin:unmute:",
-        )
-    )
-    application.add_handler(
-        CallbackQueryHandler(
-            admin_find_user_callback,
-            pattern=r"^admin:find_user$",
-        )
-    )
+    # Callback-и admin:unmute и admin:find_user обрабатываются
+    # централизованно в admin_callback_router. Не регистрируем их здесь,
+    # чтобы не создавать конфликт порядка обработчиков.
 
 
 # ============================================================
@@ -21852,6 +21856,18 @@ async def final_error_handler(update, context):
         ) if error else None
     )
 
+    if update and update.callback_query:
+        # Если callback-обработчик упал до query.answer(), Telegram
+        # иначе продолжает показывать индикатор загрузки. Повторный
+        # answer безопасно игнорируем: запрос мог быть подтверждён ранее.
+        try:
+            await update.callback_query.answer(
+                "Не удалось выполнить действие. Попробуй ещё раз.",
+                show_alert=True,
+            )
+        except Exception:
+            pass
+
     if update and update.effective_message:
         try:
             await update.effective_message.reply_text(
@@ -22059,7 +22075,37 @@ def build_application():
 
 
 # ============================================================
-# 301. РЕГИСТРАЦИЯ ВСЕХ ОБРАБОТЧИКОВ
+# 301. ЗАЩИТА ОТ НЕОБРАБОТАННЫХ CALLBACK-ЗАПРОСОВ
+# ============================================================
+
+async def unhandled_callback_fallback(update, context):
+    """
+    Последний обработчик callback-запросов.
+
+    Если кнопка не распознана ни одним основным роутером,
+    закрывает индикатор загрузки и сообщает об устаревшей кнопке.
+    Если callback уже подтверждён, Telegram отклонит повторный answer;
+    эту ожидаемую ситуацию мы подавляем.
+    """
+    query = getattr(update, "callback_query", None)
+    if query is None:
+        return
+
+    try:
+        await query.answer(
+            "Эта кнопка устарела или больше не поддерживается. "
+            "Открой меню заново.",
+            show_alert=True,
+        )
+    except TelegramError:
+        # Запрос уже был подтверждён основным обработчиком.
+        pass
+    except Exception:
+        log.exception("Не удалось закрыть необработанный callback.")
+
+
+# ============================================================
+# 302. РЕГИСТРАЦИЯ ВСЕХ ОБРАБОТЧИКОВ
 # ============================================================
 
 def register_all_handlers(application):
@@ -22081,6 +22127,16 @@ def register_all_handlers(application):
     # Основные сообщения.
     register_final_message_handlers(application)
 
+    # Последняя страховка: отвечает на callback-и, которые не
+    # подошли ни одному зарегистрированному обработчику.
+    application.add_handler(
+        CallbackQueryHandler(
+            unhandled_callback_fallback,
+            pattern=r"(?s).*",
+        ),
+        group=999,
+    )
+
     # Ошибки.
     application.add_error_handler(
         final_error_handler
@@ -22090,7 +22146,7 @@ def register_all_handlers(application):
 
 
 # ============================================================
-# 302. ФИНАЛЬНАЯ ФУНКЦИЯ MAIN
+# 303. ФИНАЛЬНАЯ ФУНКЦИЯ MAIN
 # ============================================================
 
 def main():
@@ -22116,7 +22172,7 @@ def main():
 
 
 # ============================================================
-# 303. ЗАПУСК ПРОГРАММЫ
+# 304. ЗАПУСК ПРОГРАММЫ
 # ============================================================
 
 if __name__ == "__main__":
