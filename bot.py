@@ -57,7 +57,7 @@ from telegram.ext import (
 
 BOT_NAME = "Тень Фастова 3.0"
 
-TOKEN = "9174878200:AAFvh5AAwWLlshxu3PospNmsE-RJwbZb5jg"
+TOKEN = "9174878200:AAHRDSHmy8bUG96YaR0-hUl8pBWjyKrixDE"
 
 OWNER_ID = 8987344203
 
