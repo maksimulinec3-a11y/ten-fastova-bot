@@ -22196,6 +22196,11 @@ async def core_callback_router(update, context):
         return
 
     if data == "new_request":
+        try:
+            await query.answer()
+        except TelegramError:
+            pass
+
         await begin_new_request(
             update,
             context,
@@ -22603,7 +22608,7 @@ def register_all_handlers(application):
             core_callback_router,
             pattern=(
                 r"^(new_request|home|settings|rules|cancel_action|help|"
-                r"search:start|category:|my_requests:|language:|menu:|feature:)"
+                r"search:start|category:.+|my_requests:.+|language:.+|menu:.+|feature:.+)$"
             ),
         ),
         group=20,
