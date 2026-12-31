@@ -87,6 +87,9 @@ DEFAULT_LANGUAGE = "ru"
 SUPPORTED_LANGUAGES = (
     "ru",
     "uk",
+    "pl",
+    "be",
+    "en",
 )
 
 # Включать подробный журнал только при отладке.
@@ -1576,7 +1579,7 @@ def insert_default_settings(connection):
             "«Тень Фастова»"
         ),
 
-        "bot_version": "3.0",
+        "bot_version": "4.0",
 
         "last_database_migration": utc_iso(),
 
@@ -1980,75 +1983,56 @@ def log_moderation(
 def register_user(user):
     """
     Создаёт пользователя или обновляет его данные.
+    Выбранный пользователем язык не перезаписывается Telegram language_code.
     """
-
     if user is None:
         return False
 
     user_id = int(user.id)
-
     username = user.username or ""
-
     first_name = user.first_name or ""
-
-    language = (
-        user.language_code or DEFAULT_LANGUAGE
-    ).lower()
-
-    if language not in SUPPORTED_LANGUAGES:
-        language = DEFAULT_LANGUAGE
-
+    telegram_language = (user.language_code or DEFAULT_LANGUAGE).lower()
+    if telegram_language not in SUPPORTED_LANGUAGES:
+        telegram_language = DEFAULT_LANGUAGE
     current_time = utc_iso()
 
     with db_transaction() as connection:
+        existing = connection.execute(
+            "SELECT language FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+
+        if existing is None:
+            connection.execute(
+                """
+                INSERT INTO users(
+                    id, user_id, username, first_name, joined, last_seen, language
+                )
+                VALUES(?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id, user_id, username, first_name,
+                    current_time, current_time, telegram_language,
+                ),
+            )
+        else:
+            connection.execute(
+                """
+                UPDATE users
+                SET user_id = ?, username = ?, first_name = ?, last_seen = ?
+                WHERE id = ?
+                """,
+                (user_id, username, first_name, current_time, user_id),
+            )
 
         connection.execute(
             """
-            INSERT INTO users(
-                id,
-                user_id,
-                username,
-                first_name,
-                joined,
-                last_seen,
-                language
-            )
-            VALUES(?, ?, ?, ?, ?, ?, ?)
-
-            ON CONFLICT(id)
-            DO UPDATE SET
-                user_id = excluded.user_id,
-                username = excluded.username,
-                first_name = excluded.first_name,
-                last_seen = excluded.last_seen
-            """,
-            (
-                user_id,
-                user_id,
-                username,
-                first_name,
-                current_time,
-                current_time,
-                language,
-            ),
-        )
-
-        connection.execute(
-            """
-            INSERT OR IGNORE INTO user_statistics(
-                user_id,
-                last_updated
-            )
+            INSERT OR IGNORE INTO user_statistics(user_id, last_updated)
             VALUES(?, ?)
             """,
-            (
-                user_id,
-                current_time,
-            ),
+            (user_id, current_time),
         )
-
     return True
-
 
 def get_user(user_id):
     """
@@ -2665,81 +2649,23 @@ def button(
 
 
 def main_keyboard(user_id=None):
-    """
-    Главное меню пользователя.
-    """
-
+    if user_id is None:
+        user_id = OWNER_ID
     rows = [
-
-        [
-            button(
-                "📨 Новое обращение",
-                "new_request",
-            ),
-        ],
-
-        [
-            button(
-                "🌑 Анонимные разделы",
-                "menu:anonymous",
-            ),
-
-            button(
-                "🎮 Игры",
-                "menu:games",
-            ),
-        ],
-
-        [
-            button(
-                "👥 Сообщество",
-                "menu:community",
-            ),
-
-            button(
-                "🕰 Время",
-                "menu:time",
-            ),
-        ],
-
-        [
-            button(
-                "📂 Мои обращения",
-                "my_requests:0",
-            ),
-        ],
-
-        [
-            button(
-                "⚙️ Настройки",
-                "settings",
-            ),
-        ],
-
-        [
-            button(
-                "📜 Правила",
-                "rules",
-            ),
-        ],
-
+        [button(ui(user_id, "new"), "new_request")],
+        [button(ui(user_id, "anonymous"), "menu:anonymous"),
+         button(ui(user_id, "community"), "menu:community")],
+        [button(ui(user_id, "time"), "menu:time"),
+         button(ui(user_id, "favorites"), "favorites")],
+        [button(ui(user_id, "profile"), "profile:me"),
+         button(ui(user_id, "search"), "search:start")],
+        [button(ui(user_id, "requests"), "my_requests:0")],
+        [button(ui(user_id, "settings"), "settings")],
+        [button(ui(user_id, "rules"), "rules")],
     ]
-
-    if user_id and is_admin(user_id):
-
-        rows.append(
-            [
-                button(
-                    "🛡 Панель администратора",
-                    "admin:panel",
-                ),
-            ]
-        )
-
-    return InlineKeyboardMarkup(
-        rows
-    )
-
+    if is_admin(user_id):
+        rows.append([button(ui(user_id, "admin"), "admin:panel")])
+    return InlineKeyboardMarkup(rows)
 
 def back_keyboard(
     callback_data="home",
@@ -2777,75 +2703,35 @@ def cancel_keyboard():
     )
 
 
-def categories_keyboard():
-    """
-    Категории обращений.
-    """
-
-    categories = [
-
-        ("💙 Признание", "confession"),
-
-        ("👀 Ищу тебя", "looking_for"),
-
-        ("❓ Вопрос", "question"),
-
-        ("😤 Накипело", "rant"),
-
-        ("🤝 Знакомства", "dating"),
-
-        ("📰 Новости", "news"),
-
-        ("⚠️ Жалоба", "complaint"),
-
-        ("💡 Предложение", "suggestion"),
-
-        ("📦 Другое", "other"),
-
-    ]
-
-    rows = []
-
-    for index in range(
-        0,
-        len(categories),
-        2,
-    ):
-
-        first = categories[index]
-
-        row = [
-            button(
-                first[0],
-                f"category:{first[1]}",
-            ),
-        ]
-
-        if index + 1 < len(categories):
-
-            second = categories[index + 1]
-
-            row.append(
-                button(
-                    second[0],
-                    f"category:{second[1]}",
-                )
-            )
-
+def categories_keyboard(user_id=None):
+    if user_id is None:
+        user_id = OWNER_ID
+    categories = {
+        "ru": [("💙 Признание","confession"),("👀 Ищу тебя","looking_for"),("❓ Вопрос","question"),
+               ("😤 Накипело","rant"),("🤝 Знакомства","dating"),("📰 Новости","news"),
+               ("⚠️ Жалоба","complaint"),("💡 Предложение","suggestion"),("📦 Другое","other")],
+        "uk": [("💙 Зізнання","confession"),("👀 Шукаю тебе","looking_for"),("❓ Питання","question"),
+               ("😤 Наболіло","rant"),("🤝 Знайомства","dating"),("📰 Новини","news"),
+               ("⚠️ Скарга","complaint"),("💡 Пропозиція","suggestion"),("📦 Інше","other")],
+        "pl": [("💙 Wyznanie","confession"),("👀 Szukam Cię","looking_for"),("❓ Pytanie","question"),
+               ("😤 Żale","rant"),("🤝 Znajomości","dating"),("📰 Wiadomości","news"),
+               ("⚠️ Zgłoszenie","complaint"),("💡 Sugestia","suggestion"),("📦 Inne","other")],
+        "be": [("💙 Прызнанне","confession"),("👀 Шукаю цябе","looking_for"),("❓ Пытанне","question"),
+               ("😤 Набалела","rant"),("🤝 Знаёмствы","dating"),("📰 Навіны","news"),
+               ("⚠️ Скарга","complaint"),("💡 Прапанова","suggestion"),("📦 Іншае","other")],
+        "en": [("💙 Confession","confession"),("👀 Looking for you","looking_for"),("❓ Question","question"),
+               ("😤 Rant","rant"),("🤝 Dating","dating"),("📰 News","news"),
+               ("⚠️ Report","complaint"),("💡 Suggestion","suggestion"),("📦 Other","other")],
+    }
+    items = categories.get(user_language(user_id), categories["ru"])
+    rows=[]
+    for i in range(0,len(items),2):
+        row=[button(items[i][0],f"category:{items[i][1]}")]
+        if i+1 < len(items):
+            row.append(button(items[i+1][0],f"category:{items[i+1][1]}"))
         rows.append(row)
-
-    rows.append(
-        [
-            button(
-                "⬅️ В главное меню",
-                "home",
-            ),
-        ]
-    )
-
-    return InlineKeyboardMarkup(
-        rows
-    )
+    rows.append([button(ui(user_id,"home"),"home")])
+    return InlineKeyboardMarkup(rows)
 
 
 # ============================================================
@@ -2853,79 +2739,21 @@ def categories_keyboard():
 # ============================================================
 
 def settings_keyboard(user_id):
-    """
-    Настройки пользователя.
-    """
-
-    user = get_user(
-        user_id
-    )
-
-    notifications = 1
-
-    language = DEFAULT_LANGUAGE
-
-    if user:
-
-        notifications = user["notifications"]
-
-        language = (
-            user["language"]
-            or DEFAULT_LANGUAGE
-        )
-
-    notification_text = (
-        "🔔 Уведомления: включены"
-        if notifications
-        else "🔕 Уведомления: выключены"
-    )
-
-    language_text = (
-        "🇷🇺 Язык: русский"
-        if language == "ru"
-        else "🇺🇦 Мова: українська"
-    )
-
-    return InlineKeyboardMarkup(
-        [
-
-            [
-                button(
-                    notification_text,
-                    "settings:notifications",
-                ),
-            ],
-
-            [
-                button(
-                    language_text,
-                    "settings:language",
-                ),
-            ],
-
-            [
-                button(
-                    "🔎 Поиск публикаций",
-                    "search:start",
-                ),
-            ],
-
-            [
-                button(
-                    "ℹ️ Помощь",
-                    "help",
-                ),
-            ],
-
-            [
-                button(
-                    "⬅️ В главное меню",
-                    "home",
-                ),
-            ],
-
-        ]
-    )
+    user = get_user(user_id)
+    notifications = int(user["notifications"] or 0) if user else 1
+    lang = user_language(user_id)
+    return InlineKeyboardMarkup([
+        [button(ui(user_id, "notifications_on" if notifications else "notifications_off"),
+                "notifications:toggle")],
+        [button(f"{ui(user_id,'language')}: {LANGUAGE_LABELS.get(lang, LANGUAGE_LABELS['ru'])}",
+                "settings:language")],
+        [button(ui(user_id, "search"), "search:start")],
+        [button(ui(user_id, "profile"), "profile:me")],
+        [button("👁 Приватность профиля", "profile_visibility")],
+        [button(ui(user_id, "favorites"), "favorites")],
+        [button(ui(user_id, "help"), "help")],
+        [button(ui(user_id, "home"), "home")],
+    ])
 
 
 # ============================================================
@@ -3862,6 +3690,42 @@ TEXTS = {
 
 }
 
+# Полные базовые системные тексты для новых языков.
+TEXTS["pl"] = {
+    "welcome": UI_TEXTS["pl"]["welcome"],
+    "new_request": "📨 <b>Nowe zgłoszenie</b>\n\nWybierz kategorię publikacji:",
+    "request_text": "✍️ Teraz wyślij tekst zgłoszenia.\n\nMożesz również dołączyć zdjęcie lub film.",
+    "request_sent": "✅ Twoje zgłoszenie zostało wysłane do administracji.\n\nNumer zgłoszenia: <b>#{request_id}</b>\nStatus: 🕓 Do sprawdzenia.",
+    "cancelled": "❌ Anulowano.",
+    "maintenance": "🛠 Bot jest tymczasowo niedostępny z powodu prac technicznych.",
+    "banned": "🚫 Dostęp do bota jest ograniczony.",
+    "restricted": "⏳ Wysyłanie zgłoszeń jest tymczasowo ograniczone.",
+    "unknown_error": "⚠️ Wystąpił błąd. Spróbuj ponownie.",
+}
+TEXTS["be"] = {
+    "welcome": UI_TEXTS["be"]["welcome"],
+    "new_request": "📨 <b>Новы зварот</b>\n\nВыберы катэгорыю публікацыі:",
+    "request_text": "✍️ Цяпер адпраў тэкст звароту.\n\nМожна таксама далучыць фота або відэа.",
+    "request_sent": "✅ Твой зварот адпраўлены адміністрацыі.\n\nНумар: <b>#{request_id}</b>\nСтатус: 🕓 На праверцы.",
+    "cancelled": "❌ Дзеянне адменена.",
+    "maintenance": "🛠 Бот часова недаступны з-за тэхнічных работ.",
+    "banned": "🚫 Доступ да бота абмежаваны.",
+    "restricted": "⏳ Адпраўка зваротаў часова абмежавана.",
+    "unknown_error": "⚠️ Адбылася памылка. Паспрабуй яшчэ раз.",
+}
+TEXTS["en"] = {
+    "welcome": UI_TEXTS["en"]["welcome"],
+    "new_request": "📨 <b>New submission</b>\n\nChoose a publication category:",
+    "request_text": "✍️ Now send the submission text.\n\nYou may also attach a photo or video.",
+    "request_sent": "✅ Your submission was sent to the administration.\n\nSubmission: <b>#{request_id}</b>\nStatus: 🕓 Under review.",
+    "cancelled": "❌ Action cancelled.",
+    "maintenance": "🛠 The bot is temporarily under maintenance.",
+    "banned": "🚫 Your access to the bot is restricted.",
+    "restricted": "⏳ Sending submissions is temporarily restricted.",
+    "unknown_error": "⚠️ An error occurred. Please try again.",
+}
+
+
 
 def get_text(
     user_id,
@@ -3912,6 +3776,189 @@ def get_text(
 # ============================================================
 # 42. ПОЛУЧЕНИЕ ДАННЫХ TELEGRAM-ПОЛЬЗОВАТЕЛЯ
 # ============================================================
+
+
+# ============================================================
+# 41A. РАСШИРЕННАЯ ЛОКАЛИЗАЦИЯ ИНТЕРФЕЙСА
+# ============================================================
+
+LANGUAGE_LABELS = {
+    "ru": "🇷🇺 Русский",
+    "uk": "🇺🇦 Українська",
+    "pl": "🇵🇱 Polski",
+    "be": "🇧🇾 Беларуская",
+    "en": "🇬🇧 English",
+}
+
+UI_TEXTS = {
+    "ru": {
+        "welcome": "🌑 <b>Добро пожаловать в Тень Фастова 3.0!</b>\n\nЗдесь жители Фастова могут анонимно делиться историями, задавать вопросы, искать людей и обсуждать события города.\n\nВыбери нужный раздел:",
+        "new": "📨 Новое обращение",
+        "anonymous": "🌑 Анонимные разделы",
+        "community": "👥 Сообщество",
+        "time": "🕰 Время",
+        "requests": "📂 Мои обращения",
+        "settings": "⚙️ Настройки",
+        "rules": "📜 Правила",
+        "admin": "🛡 Панель администратора",
+        "language": "🌐 Язык",
+        "notifications_on": "🔔 Уведомления: включены",
+        "notifications_off": "🔕 Уведомления: выключены",
+        "search": "🔎 Поиск публикаций",
+        "favorites": "⭐ Сохранённые публикации",
+        "profile": "👤 Профиль",
+        "comments": "💬 Комментарии",
+        "polls": "🗳 Опросы",
+        "report": "🚩 Пожаловаться",
+        "create_poll": "🗳 Создать опрос",
+        "help": "ℹ️ Помощь",
+        "back": "⬅️ Назад",
+        "home": "⬅️ Главное меню",
+        "cancel": "❌ Отмена",
+        "choose_language": "🌐 <b>Выбери язык интерфейса:</b>",
+        "language_changed": "Язык изменён.",
+        "unknown_language": "Неизвестный язык.",
+        "anonymous_title": "🌑 <b>АНОНИМНЫЕ РАЗДЕЛЫ</b>",
+        "community_title": "👥 <b>СООБЩЕСТВО</b>",
+        "time_title": "🕰 <b>ВРЕМЯ</b>",
+        "community_suggest": "💡 Предложение",
+        "secret_room": "🔐 Секретная комната",
+        "secret_box": "📦 Секретный ящик",
+        "capsule": "🕰 Капсула времени",
+        "rating": "⭐ Рейтинг",
+        "tasks": "🎯 Задания",
+        "support": "💬 Поддержка",
+        "save": "⭐ Сохранить",
+        "saved": "⭐ Сохранено",
+        "open": "Открыть публикацию",
+        "add_comment": "💬 Комментировать",
+        "no_comments": "Комментариев пока нет.",
+        "comment_prompt": "💬 Напиши анонимный комментарий.",
+        "comment_added": "✅ Комментарий добавлен.",
+        "report_prompt": "🚩 Выбери причину жалобы.",
+        "report_added": "✅ Жалоба отправлена модераторам.",
+        "already_reported": "Эта публикация уже пожалована тобой.",
+        "poll_question": "Напиши вопрос для опроса.",
+        "poll_options": "Теперь отправь варианты через точку с запятой (;).",
+        "poll_created": "✅ Опрос создан.",
+        "poll_voted": "✅ Голос принят.",
+        "poll_exists": "Ты уже голосовал в этом опросе.",
+        "edit_prompt": "✏️ Отправь новый текст публикации.",
+        "category_prompt": "📁 Выбери новую категорию.",
+        "preview": "👁 Предварительный просмотр",
+        "schedule_prompt": "🕒 Через сколько минут опубликовать? Введи число.",
+        "scheduled": "🕒 Публикация поставлена в очередь.",
+        "deleted": "🗑 Публикация удалена.",
+        "admin_reply_prompt": "💬 Напиши анонимный ответ пользователю.",
+        "admin_reply_sent": "✅ Анонимный ответ отправлен.",
+    },
+    "uk": {
+        "welcome": "🌑 <b>Вітаємо у Тіні Фастова 3.0!</b>\n\nТут жителі Фастова можуть анонімно ділитися історіями, ставити запитання, шукати людей та обговорювати події міста.\n\nОбери потрібний розділ:",
+        "new": "📨 Нове звернення", "anonymous": "🌑 Анонімні розділи", "community": "👥 Спільнота",
+        "time": "🕰 Час", "requests": "📂 Мої звернення", "settings": "⚙️ Налаштування", "rules": "📜 Правила",
+        "admin": "🛡 Панель адміністратора", "language": "🌐 Мова", "notifications_on": "🔔 Сповіщення: увімкнені",
+        "notifications_off": "🔕 Сповіщення: вимкнені", "search": "🔎 Пошук публікацій", "favorites": "⭐ Збережені публікації",
+        "profile": "👤 Профіль", "comments": "💬 Коментарі", "polls": "🗳 Опитування", "report": "🚩 Поскаржитися",
+        "create_poll": "🗳 Створити опитування", "help": "ℹ️ Допомога", "back": "⬅️ Назад", "home": "⬅️ Головне меню",
+        "cancel": "❌ Скасувати", "choose_language": "🌐 <b>Обери мову інтерфейсу:</b>", "language_changed": "Мову змінено.",
+        "unknown_language": "Невідома мова.", "anonymous_title": "🌑 <b>АНОНІМНІ РОЗДІЛИ</b>",
+        "community_title": "👥 <b>СПІЛЬНОТА</b>", "time_title": "🕰 <b>ЧАС</b>", "community_suggest": "💡 Пропозиція",
+        "secret_room": "🔐 Таємна кімната", "secret_box": "📦 Таємна скринька", "capsule": "🕰 Капсула часу",
+        "rating": "⭐ Рейтинг", "tasks": "🎯 Завдання", "support": "💬 Підтримка", "save": "⭐ Зберегти",
+        "saved": "⭐ Збережено", "open": "Відкрити публікацію", "add_comment": "💬 Коментувати",
+        "no_comments": "Коментарів поки немає.", "comment_prompt": "💬 Напиши анонімний коментар.",
+        "comment_added": "✅ Коментар додано.", "report_prompt": "🚩 Обери причину скарги.",
+        "report_added": "✅ Скаргу надіслано модераторам.", "already_reported": "Ти вже скаржився на цю публікацію.",
+        "poll_question": "Напиши питання для опитування.", "poll_options": "Тепер надішли варіанти через крапку з комою (;).",
+        "poll_created": "✅ Опитування створено.", "poll_voted": "✅ Голос прийнято.", "poll_exists": "Ти вже голосував у цьому опитуванні.",
+        "edit_prompt": "✏️ Надішли новий текст публікації.", "category_prompt": "📁 Обери нову категорію.",
+        "preview": "👁 Попередній перегляд", "schedule_prompt": "🕒 Через скільки хвилин опублікувати? Введи число.",
+        "scheduled": "🕒 Публікацію поставлено в чергу.", "deleted": "🗑 Публікацію видалено.",
+        "admin_reply_prompt": "💬 Напиши анонімну відповідь користувачу.", "admin_reply_sent": "✅ Анонімну відповідь надіслано.",
+    },
+    "pl": {
+        "welcome": "🌑 <b>Witamy w Cieniu Fastowa 3.0!</b>\n\nMieszkańcy Fastowa mogą tutaj anonimowo dzielić się historiami, zadawać pytania, szukać osób i rozmawiać o wydarzeniach miasta.\n\nWybierz sekcję:",
+        "new": "📨 Nowe zgłoszenie", "anonymous": "🌑 Sekcje anonimowe", "community": "👥 Społeczność",
+        "time": "🕰 Czas", "requests": "📂 Moje zgłoszenia", "settings": "⚙️ Ustawienia", "rules": "📜 Zasady",
+        "admin": "🛡 Panel administratora", "language": "🌐 Język", "notifications_on": "🔔 Powiadomienia: włączone",
+        "notifications_off": "🔕 Powiadomienia: wyłączone", "search": "🔎 Szukaj publikacji", "favorites": "⭐ Zapisane publikacje",
+        "profile": "👤 Profil", "comments": "💬 Komentarze", "polls": "🗳 Ankiety", "report": "🚩 Zgłoś",
+        "create_poll": "🗳 Utwórz ankietę", "help": "ℹ️ Pomoc", "back": "⬅️ Wstecz", "home": "⬅️ Menu główne",
+        "cancel": "❌ Anuluj", "choose_language": "🌐 <b>Wybierz język interfejsu:</b>", "language_changed": "Język zmieniony.",
+        "unknown_language": "Nieznany język.", "anonymous_title": "🌑 <b>SEKCJE ANONIMOWE</b>",
+        "community_title": "👥 <b>SPOŁECZNOŚĆ</b>", "time_title": "🕰 <b>CZAS</b>", "community_suggest": "💡 Sugestia",
+        "secret_room": "🔐 Tajny pokój", "secret_box": "📦 Tajna skrzynka", "capsule": "🕰 Kapsuła czasu",
+        "rating": "⭐ Ranking", "tasks": "🎯 Zadania", "support": "💬 Wsparcie", "save": "⭐ Zapisz",
+        "saved": "⭐ Zapisano", "open": "Otwórz publikację", "add_comment": "💬 Skomentuj",
+        "no_comments": "Brak komentarzy.", "comment_prompt": "💬 Napisz anonimowy komentarz.", "comment_added": "✅ Komentarz dodany.",
+        "report_prompt": "🚩 Wybierz powód zgłoszenia.", "report_added": "✅ Zgłoszenie wysłane do moderatorów.",
+        "already_reported": "Ta publikacja została już przez Ciebie zgłoszona.", "poll_question": "Napisz pytanie ankiety.",
+        "poll_options": "Wyślij teraz opcje oddzielone średnikiem (;).", "poll_created": "✅ Ankieta utworzona.",
+        "poll_voted": "✅ Głos zapisany.", "poll_exists": "Już głosowałeś w tej ankiecie.", "edit_prompt": "✏️ Wyślij nowy tekst publikacji.",
+        "category_prompt": "📁 Wybierz nową kategorię.", "preview": "👁 Podgląd", "schedule_prompt": "🕒 Za ile minut opublikować? Wpisz liczbę.",
+        "scheduled": "🕒 Publikacja dodana do kolejki.", "deleted": "🗑 Publikacja usunięta.",
+        "admin_reply_prompt": "💬 Napisz anonimową odpowiedź użytkownikowi.", "admin_reply_sent": "✅ Anonimowa odpowiedź wysłana.",
+    },
+    "be": {
+        "welcome": "🌑 <b>Вітаем у Цені Фастова 3.0!</b>\n\nТут жыхары Фастова могуць ананімна дзяліцца гісторыямі, задаваць пытанні, шукаць людзей і абмяркоўваць падзеі горада.\n\nВыберы раздзел:",
+        "new": "📨 Новае зварот", "anonymous": "🌑 Ананімныя раздзелы", "community": "👥 Супольнасць",
+        "time": "🕰 Час", "requests": "📂 Мае звароты", "settings": "⚙️ Налады", "rules": "📜 Правілы",
+        "admin": "🛡 Панэль адміністратара", "language": "🌐 Мова", "notifications_on": "🔔 Апавяшчэнні: уключаны",
+        "notifications_off": "🔕 Апавяшчэнні: выключаны", "search": "🔎 Пошук публікацый", "favorites": "⭐ Захаваныя публікацыі",
+        "profile": "👤 Профіль", "comments": "💬 Каментары", "polls": "🗳 Апытанні", "report": "🚩 Паскардзіцца",
+        "create_poll": "🗳 Стварыць апытанне", "help": "ℹ️ Дапамога", "back": "⬅️ Назад", "home": "⬅️ Галоўнае меню",
+        "cancel": "❌ Адмена", "choose_language": "🌐 <b>Выберы мову інтэрфейсу:</b>", "language_changed": "Мова зменена.",
+        "unknown_language": "Невядомая мова.", "anonymous_title": "🌑 <b>АНАНІМНЫЯ РАЗДЗЕЛЫ</b>",
+        "community_title": "👥 <b>СУПОЛЬНАСЦЬ</b>", "time_title": "🕰 <b>ЧАС</b>", "community_suggest": "💡 Прапанова",
+        "secret_room": "🔐 Сакрэтны пакой", "secret_box": "📦 Сакрэтная скрыня", "capsule": "🕰 Капсула часу",
+        "rating": "⭐ Рэйтынг", "tasks": "🎯 Заданні", "support": "💬 Падтрымка", "save": "⭐ Захаваць",
+        "saved": "⭐ Захавана", "open": "Адкрыць публікацыю", "add_comment": "💬 Каментаваць",
+        "no_comments": "Каментароў пакуль няма.", "comment_prompt": "💬 Напішы ананімны каментар.", "comment_added": "✅ Каментар дададзены.",
+        "report_prompt": "🚩 Выберы прычыну скаргі.", "report_added": "✅ Скарга адпраўлена мадэратарам.",
+        "already_reported": "На гэтую публікацыю ты ўжо скардзіўся.", "poll_question": "Напішы пытанне для апытання.",
+        "poll_options": "Адпраў варыянты праз кропку з коскай (;).", "poll_created": "✅ Апытанне створана.",
+        "poll_voted": "✅ Голас прыняты.", "poll_exists": "Ты ўжо галасаваў у гэтым апытанні.", "edit_prompt": "✏️ Адпраў новы тэкст публікацыі.",
+        "category_prompt": "📁 Выберы новую катэгорыю.", "preview": "👁 Папярэдні прагляд", "schedule_prompt": "🕒 Праз колькі хвілін апублікаваць? Увядзі лік.",
+        "scheduled": "🕒 Публікацыя пастаўлена ў чаргу.", "deleted": "🗑 Публікацыя выдалена.",
+        "admin_reply_prompt": "💬 Напішы ананімны адказ карыстальніку.", "admin_reply_sent": "✅ Ананімны адказ адпраўлены.",
+    },
+    "en": {
+        "welcome": "🌑 <b>Welcome to Shadow of Fastiv 3.0!</b>\n\nFastiv residents can anonymously share stories, ask questions, look for people and discuss city events here.\n\nChoose a section:",
+        "new": "📨 New submission", "anonymous": "🌑 Anonymous sections", "community": "👥 Community",
+        "time": "🕰 Time", "requests": "📂 My submissions", "settings": "⚙️ Settings", "rules": "📜 Rules",
+        "admin": "🛡 Admin panel", "language": "🌐 Language", "notifications_on": "🔔 Notifications: on",
+        "notifications_off": "🔕 Notifications: off", "search": "🔎 Search publications", "favorites": "⭐ Saved publications",
+        "profile": "👤 Profile", "comments": "💬 Comments", "polls": "🗳 Polls", "report": "🚩 Report",
+        "create_poll": "🗳 Create poll", "help": "ℹ️ Help", "back": "⬅️ Back", "home": "⬅️ Main menu",
+        "cancel": "❌ Cancel", "choose_language": "🌐 <b>Choose interface language:</b>", "language_changed": "Language changed.",
+        "unknown_language": "Unknown language.", "anonymous_title": "🌑 <b>ANONYMOUS SECTIONS</b>",
+        "community_title": "👥 <b>COMMUNITY</b>", "time_title": "🕰 <b>TIME</b>", "community_suggest": "💡 Suggestion",
+        "secret_room": "🔐 Secret room", "secret_box": "📦 Secret box", "capsule": "🕰 Time capsule",
+        "rating": "⭐ Rating", "tasks": "🎯 Tasks", "support": "💬 Support", "save": "⭐ Save",
+        "saved": "⭐ Saved", "open": "Open publication", "add_comment": "💬 Comment",
+        "no_comments": "No comments yet.", "comment_prompt": "💬 Write an anonymous comment.", "comment_added": "✅ Comment added.",
+        "report_prompt": "🚩 Choose a report reason.", "report_added": "✅ Report sent to moderators.",
+        "already_reported": "You have already reported this publication.", "poll_question": "Write the poll question.",
+        "poll_options": "Now send options separated by semicolons (;).", "poll_created": "✅ Poll created.",
+        "poll_voted": "✅ Vote recorded.", "poll_exists": "You have already voted in this poll.", "edit_prompt": "✏️ Send the new publication text.",
+        "category_prompt": "📁 Choose a new category.", "preview": "👁 Preview", "schedule_prompt": "🕒 Publish after how many minutes? Enter a number.",
+        "scheduled": "🕒 Publication added to the queue.", "deleted": "🗑 Publication deleted.",
+        "admin_reply_prompt": "💬 Write an anonymous reply to the user.", "admin_reply_sent": "✅ Anonymous reply sent.",
+    },
+}
+
+def user_language(user_id):
+    user = get_user(user_id)
+    lang = (user["language"] if user and user["language"] else DEFAULT_LANGUAGE).lower()
+    return lang if lang in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE
+
+def ui(user_id, key, **kwargs):
+    lang = user_language(user_id)
+    text = UI_TEXTS.get(lang, UI_TEXTS["ru"]).get(key, UI_TEXTS["ru"].get(key, key))
+    try:
+        return text.format(**kwargs)
+    except (KeyError, ValueError):
+        return text
 
 def get_effective_user(update):
     """
@@ -4489,7 +4536,7 @@ async def begin_new_request(
 
             await query.edit_message_text(
                 text,
-                reply_markup=categories_keyboard(),
+                reply_markup=categories_keyboard(user.id),
                 parse_mode=ParseMode.HTML,
             )
 
@@ -4501,7 +4548,7 @@ async def begin_new_request(
     await safe_reply(
         update,
         text,
-        reply_markup=categories_keyboard(),
+        reply_markup=categories_keyboard(user.id),
     )
 
 
@@ -4845,8 +4892,8 @@ async def send_request_to_admins(
     request_id,
 ):
     """
-    Отправляет обращение в админский чат
-    и личные сообщения активным администраторам.
+    Отправляет очередь модерации только в настроенный административный чат.
+    Личные сообщения владельцу и администраторам здесь не используются.
     """
 
     request = get_request(
@@ -5723,9 +5770,9 @@ async def show_settings(
         return
 
     text = (
-        "⚙️ <b>Настройки</b>\n\n"
-        "Здесь можно изменить язык, уведомления "
-        "и открыть дополнительные инструменты."
+        f"{ui(user.id, 'settings')}\n\n"
+        f"{ui(user.id, 'language')} · {LANGUAGE_LABELS.get(user_language(user.id), LANGUAGE_LABELS['ru'])}\n"
+        "Измени язык, уведомления и настройки приватности."
     )
 
     keyboard = settings_keyboard(
@@ -5760,35 +5807,17 @@ async def show_settings(
 # 68. ВЫБОР ЯЗЫКА
 # ============================================================
 
-def language_keyboard():
-    """
-    Клавиатура выбора языка.
-    """
-
-    return InlineKeyboardMarkup(
-        [
-
-            [
-                button(
-                    "🇷🇺 Русский",
-                    "language:ru",
-                ),
-
-                button(
-                    "🇺🇦 Українська",
-                    "language:uk",
-                ),
-            ],
-
-            [
-                button(
-                    "⬅️ Назад",
-                    "settings",
-                ),
-            ],
-
-        ]
-    )
+def language_keyboard(user_id=None):
+    if user_id is None:
+        user_id = OWNER_ID
+    return InlineKeyboardMarkup([
+        [button(LANGUAGE_LABELS["ru"], "language:ru"),
+         button(LANGUAGE_LABELS["uk"], "language:uk")],
+        [button(LANGUAGE_LABELS["pl"], "language:pl"),
+         button(LANGUAGE_LABELS["be"], "language:be")],
+        [button(LANGUAGE_LABELS["en"], "language:en")],
+        [button(ui(user_id, "back"), "settings")],
+    ])
 
 
 async def show_language_settings(
@@ -5807,8 +5836,8 @@ async def show_language_settings(
     await query.answer()
 
     await query.edit_message_text(
-        "🌐 <b>Выбери язык интерфейса:</b>",
-        reply_markup=language_keyboard(),
+        ui(query.from_user.id, "choose_language"),
+        reply_markup=language_keyboard(query.from_user.id),
         parse_mode=ParseMode.HTML,
     )
 
@@ -5835,14 +5864,14 @@ async def set_language_callback(
     ):
 
         await query.answer(
-            "Неизвестный язык.",
+            ui(user.id, "unknown_language"),
             show_alert=True,
         )
 
         return
 
     await query.answer(
-        "Язык изменён."
+        ui(user.id, "language_changed")
     )
 
     await show_settings(
@@ -6057,13 +6086,23 @@ async def show_publication(
                 [
                     [
                         button(
-                            "⭐ Сохранить",
+                            ui(user.id, "save"),
                             f"favorite:add:request:{request_id}",
+                        ),
+                        button(
+                            ui(user.id, "comments"),
+                            f"comments:view:{request_id}",
                         ),
                     ],
                     [
                         button(
-                            "⬅️ Назад",
+                            ui(user.id, "report"),
+                            f"report:publication:{request_id}",
+                        ),
+                    ],
+                    [
+                        button(
+                            ui(user.id, "back"),
                             "home",
                         ),
                     ],
@@ -15091,6 +15130,12 @@ async def admin_callback_router(
                 ],
                 [
                     button(
+                        "🚩 Жалобы",
+                        "admin:reports",
+                    )
+                ],
+                [
+                    button(
                         "⬅️ Главное меню",
                         "home",
                     )
@@ -21727,6 +21772,9 @@ async def final_text_dispatch(update, context):
     Обычный текст администратора просто игнорируется.
     """
 
+    if await process_v4_text_modes(update, context):
+        return
+
     user = update.effective_user
     message = update.effective_message
 
@@ -21874,6 +21922,11 @@ async def final_error_handler(update, context):
         except Exception:
             pass
 
+    # Для callback достаточно alert: отдельное сообщение в чат
+    # создавало дубли и могло выглядеть как «бот пишет сам себе».
+    if update and update.callback_query:
+        return
+
     if update and update.effective_message:
         try:
             await update.effective_message.reply_text(
@@ -21949,12 +22002,69 @@ def repair_legacy_schema_compatibility():
         ensure_column(connection, "restrictions", "removed_by", "INTEGER")
 
 
+
+def migrate_update_v4_schema():
+    """Новые функции сообщества и совместимость старой БД."""
+    db_execute("""
+        CREATE TABLE IF NOT EXISTS publication_comments(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            parent_id INTEGER,
+            content TEXT NOT NULL,
+            created TEXT NOT NULL,
+            status TEXT DEFAULT 'published'
+        )
+    """)
+    db_execute("""
+        CREATE TABLE IF NOT EXISTS publication_reports(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL,
+            reporter_id INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            created TEXT NOT NULL,
+            status TEXT DEFAULT 'pending',
+            moderator_id INTEGER,
+            moderated_at TEXT,
+            UNIQUE(request_id, reporter_id)
+        )
+    """)
+    db_execute("""
+        CREATE TABLE IF NOT EXISTS community_polls(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            question TEXT NOT NULL,
+            options TEXT NOT NULL,
+            created_by INTEGER NOT NULL,
+            created TEXT NOT NULL,
+            status TEXT DEFAULT 'active'
+        )
+    """)
+    db_execute("""
+        CREATE TABLE IF NOT EXISTS community_poll_votes(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            poll_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            option_index INTEGER NOT NULL,
+            created TEXT NOT NULL,
+            UNIQUE(poll_id, user_id)
+        )
+    """)
+    db_execute("CREATE INDEX IF NOT EXISTS idx_pub_comments_request ON publication_comments(request_id, created)")
+    db_execute("CREATE INDEX IF NOT EXISTS idx_pub_reports_status ON publication_reports(status, created)")
+    db_execute("CREATE INDEX IF NOT EXISTS idx_polls_status ON community_polls(status, created)")
+    with db_connection() as connection:
+        ensure_column(connection, "requests", "edit_version", "INTEGER DEFAULT 0")
+        ensure_column(connection, "requests", "scheduled_at", "TEXT")
+        ensure_column(connection, "requests", "deleted_at", "TEXT")
+        ensure_column(connection, "requests", "deleted_by", "INTEGER")
+
 def final_database_initialization():
     """
     Все миграции выполняются после создания базовых таблиц.
     """
 
     init_db()
+    migrate_update_v4_schema()
 
     migrate_moderation_schema()
     migrate_security_schema()
@@ -21974,6 +22084,538 @@ def final_database_initialization():
 # 296. РЕГИСТРАЦИЯ ПОЛЬЗОВАТЕЛЬСКИХ КОМАНД
 # ============================================================
 
+
+# ============================================================
+# 304. НОВЫЕ ФУНКЦИИ СООБЩЕСТВА И РАСШИРЕННАЯ МОДЕРАЦИЯ
+# ============================================================
+
+async def community_comment_start(update, context, request_id):
+    user = update.effective_user
+    if not user:
+        return
+    request = get_request(request_id)
+    if not request or request["status"] != "published":
+        await update.callback_query.answer("Publication is unavailable.", show_alert=True)
+        return
+    set_user_mode(user.id, "community_comment", {"request_id": int(request_id)})
+    await update.callback_query.answer()
+    await safe_reply(update, ui(user.id, "comment_prompt"), reply_markup=cancel_keyboard())
+
+async def process_community_comment(update, context):
+    user = update.effective_user
+    message = update.effective_message
+    if not user or not message or not message.text:
+        return False
+    session = get_user_session(user.id)
+    if session.get("mode") != "community_comment":
+        return False
+    content = clean_text(message.text, 1500)
+    request_id = int(session["data"].get("request_id", 0))
+    request = get_request(request_id)
+    if not request or request["status"] != "published" or len(content) < 2:
+        await safe_reply(update, ui(user.id, "comment_added") if len(content) >= 2 else "Comment is too short.")
+        return True
+    db_insert(
+        "INSERT INTO publication_comments(request_id,user_id,content,created,status) VALUES(?,?,?,?, 'published')",
+        (request_id, user.id, content, utc_iso())
+    )
+    clear_user_mode(user.id)
+    await safe_reply(update, ui(user.id, "comment_added"), reply_markup=back_keyboard())
+    return True
+
+async def show_public_comments(update, context, request_id):
+    user = update.effective_user
+    query = update.callback_query
+    if not user or not query:
+        return
+    rows = db_fetchall(
+        """SELECT id, content, created FROM publication_comments
+           WHERE request_id=? AND status='published'
+           ORDER BY id ASC LIMIT 50""", (int(request_id),)
+    )
+    lines = [ui(user.id, "comments"), ""]
+    if not rows:
+        lines.append(ui(user.id, "no_comments"))
+    else:
+        for row in rows:
+            lines.append(f"💬 <b>#{row['id']}</b>\n{escape_html(row['content'])}")
+    await query.answer()
+    await query.edit_message_text(
+        "\n\n".join(lines),
+        parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup([
+            [button(ui(user.id, "add_comment"), f"comment:add:{int(request_id)}")],
+            [button(ui(user.id, "back"), f"public:view:{int(request_id)}")],
+        ])
+    )
+
+async def report_publication_start(update, context, request_id):
+    user = update.effective_user
+    query = update.callback_query
+    if not user or not query:
+        return
+    reasons = {
+        "spam": "Спам / реклама",
+        "abuse": "Оскорбления",
+        "privacy": "Личные данные",
+        "other": "Другое",
+    }
+    rows = [[button(v, f"report:reason:{request_id}:{k}")] for k,v in reasons.items()]
+    rows.append([button(ui(user.id, "back"), f"public:view:{request_id}")])
+    await query.answer()
+    await query.edit_message_text(ui(user.id, "report_prompt"), reply_markup=InlineKeyboardMarkup(rows))
+
+async def report_publication_reason(update, context, request_id, reason):
+    user = update.effective_user
+    query = update.callback_query
+    if not user or not query:
+        return
+    labels = {"spam":"spam", "abuse":"abuse", "privacy":"privacy", "other":"other"}
+    reason = labels.get(reason, "other")
+    try:
+        db_execute(
+            "INSERT INTO publication_reports(request_id,reporter_id,reason,created) VALUES(?,?,?,?)",
+            (int(request_id), user.id, reason, utc_iso())
+        )
+        await query.answer(ui(user.id, "report_added"))
+    except sqlite3.IntegrityError:
+        await query.answer(ui(user.id, "already_reported"), show_alert=True)
+    await show_publication(update, context, request_id)
+
+async def community_poll_start(update, context):
+    user = update.effective_user
+    query = update.callback_query
+    if not user or not query:
+        return
+    set_user_mode(user.id, "community_poll_question", {})
+    await query.answer()
+    await query.edit_message_text(ui(user.id, "poll_question"), reply_markup=cancel_keyboard())
+
+async def process_poll_question(update, context):
+    user = update.effective_user
+    message = update.effective_message
+    if not user or not message or not message.text:
+        return False
+    session = get_user_session(user.id)
+    if session.get("mode") != "community_poll_question":
+        return False
+    question = clean_text(message.text, 500)
+    if len(question) < 3:
+        await safe_reply(update, "Question is too short.")
+        return True
+    set_user_mode(user.id, "community_poll_options", {"question": question})
+    await safe_reply(update, ui(user.id, "poll_options"), reply_markup=cancel_keyboard())
+    return True
+
+async def process_poll_options(update, context):
+    user = update.effective_user
+    message = update.effective_message
+    if not user or not message or not message.text:
+        return False
+    session = get_user_session(user.id)
+    if session.get("mode") != "community_poll_options":
+        return False
+    options = [clean_text(x, 80) for x in message.text.split(";") if clean_text(x,80)]
+    if len(options) < 2 or len(options) > 8:
+        await safe_reply(update, "Нужно от 2 до 8 вариантов через ;")
+        return True
+    poll_id = db_insert(
+        "INSERT INTO community_polls(question,options,created_by,created,status) VALUES(?,?,?,?, 'active')",
+        (session["data"]["question"], json.dumps(options, ensure_ascii=False), user.id, utc_iso())
+    )
+    clear_user_mode(user.id)
+    await safe_reply(update, ui(user.id, "poll_created"), reply_markup=back_keyboard())
+    return True
+
+async def vote_community_poll(update, context, poll_id, option_index):
+    user = update.effective_user
+    query = update.callback_query
+    if not user or not query:
+        return
+    try:
+        db_execute(
+            "INSERT INTO community_poll_votes(poll_id,user_id,option_index,created) VALUES(?,?,?,?)",
+            (int(poll_id), user.id, int(option_index), utc_iso())
+        )
+        await query.answer(ui(user.id, "poll_voted"))
+    except sqlite3.IntegrityError:
+        await query.answer(ui(user.id, "poll_exists"), show_alert=True)
+
+async def show_community_polls(update, context):
+    user = update.effective_user
+    query = update.callback_query
+    if not user or not query:
+        return
+    poll = db_fetchone("SELECT * FROM community_polls WHERE status='active' ORDER BY id DESC LIMIT 1")
+    if not poll:
+        await query.answer("No active polls.", show_alert=True)
+        return
+    options = json.loads(poll["options"] or "[]")
+    rows = [[button(opt, f"poll:vote:{poll['id']}:{i}")] for i,opt in enumerate(options)]
+    rows.append([button(ui(user.id, "back"), "menu:community")])
+    await query.answer()
+    await query.edit_message_text(
+        f"🗳 <b>{escape_html(poll['question'])}</b>",
+        parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(rows)
+    )
+
+async def start_moderation_edit(update, context, request_id):
+    admin = update.effective_user
+    if not admin or not require_admin(admin.id):
+        await deny_admin_access(update); return
+    request = get_request_for_moderation(request_id)
+    if not request or request["status"] != "pending":
+        await update.callback_query.answer("Обращение уже обработано.", show_alert=True); return
+    set_user_mode(admin.id, "moderation_edit_text", {"request_id": int(request_id)})
+    await update.callback_query.answer()
+    await safe_reply(update, ui(admin.id, "edit_prompt"), reply_markup=cancel_keyboard())
+
+async def start_moderation_category(update, context, request_id):
+    admin = update.effective_user
+    if not admin or not require_admin(admin.id):
+        await deny_admin_access(update); return
+    await update.callback_query.answer()
+    await update.callback_query.edit_message_text(
+        ui(admin.id, "category_prompt"),
+        reply_markup=categories_keyboard(admin.id)
+    )
+    # Session remembers the moderation request; category callback is handled separately.
+    set_user_mode(admin.id, "moderation_category", {"request_id": int(request_id)})
+
+async def process_moderation_edit_text(update, context):
+    admin = update.effective_user
+    message = update.effective_message
+    if not admin or not message or not message.text or not require_admin(admin.id):
+        return False
+    session = get_user_session(admin.id)
+    if session.get("mode") != "moderation_edit_text":
+        return False
+    request_id = int(session["data"].get("request_id", 0))
+    content = clean_text(message.text, MAX_MESSAGE_LENGTH)
+    if len(content) < 3:
+        await safe_reply(update, "Текст слишком короткий.")
+        return True
+    db_execute("UPDATE requests SET content=?, edit_version=COALESCE(edit_version,0)+1, updated=? WHERE id=? AND status='pending'",
+               (content, utc_iso(), request_id))
+    log_moderation(request_id, admin.id, "text_edited")
+    clear_user_mode(admin.id)
+    await safe_reply(update, ui(admin.id, "preview"), reply_markup=InlineKeyboardMarkup([
+        [button("📨 Открыть обращение", f"admin:request:{request_id}")]
+    ]))
+    return True
+
+async def apply_moderation_category(update, context, category):
+    admin = update.effective_user
+    if not admin or not require_admin(admin.id):
+        return
+    session = get_user_session(admin.id)
+    if session.get("mode") != "moderation_category":
+        return
+    request_id = int(session["data"].get("request_id", 0))
+    db_execute("UPDATE requests SET category=?, edit_version=COALESCE(edit_version,0)+1, updated=? WHERE id=? AND status='pending'",
+               (category, utc_iso(), request_id))
+    log_moderation(request_id, admin.id, "category_changed", category)
+    clear_user_mode(admin.id)
+    await update.callback_query.answer()
+    await show_admin_request(update, context, request_id)
+
+async def schedule_moderation_request(update, context, request_id):
+    admin = update.effective_user
+    if not admin or not require_admin(admin.id):
+        await deny_admin_access(update); return
+    set_user_mode(admin.id, "moderation_schedule", {"request_id": int(request_id)})
+    await update.callback_query.answer()
+    await safe_reply(update, ui(admin.id, "schedule_prompt"), reply_markup=cancel_keyboard())
+
+async def process_moderation_schedule(update, context):
+    admin = update.effective_user
+    message = update.effective_message
+    if not admin or not message or not message.text or not require_admin(admin.id):
+        return False
+    session = get_user_session(admin.id)
+    if session.get("mode") != "moderation_schedule":
+        return False
+    try:
+        minutes = int(message.text.strip())
+    except ValueError:
+        await safe_reply(update, "Введи целое число минут.")
+        return True
+    if minutes < 1 or minutes > 10080:
+        await safe_reply(update, "Допустимо от 1 до 10080 минут.")
+        return True
+    request_id = int(session["data"].get("request_id", 0))
+    publish_at = utc_iso(utc_now() + timedelta(minutes=minutes))
+    db_execute("UPDATE requests SET status='scheduled', scheduled_at=?, updated=? WHERE id=? AND status='pending'",
+               (publish_at, publish_at, request_id))
+    db_execute("INSERT OR REPLACE INTO scheduled(request_id,publish_at,created_by,created,status) VALUES(?,?,?,?, 'waiting')",
+               (request_id, publish_at, admin.id, utc_iso()))
+    log_moderation(request_id, admin.id, "scheduled", publish_at)
+    clear_user_mode(admin.id)
+    request = get_request(request_id)
+    if request:
+        await notify_request_status(context, int(request["user_id"]), request_id, "scheduled")
+    await safe_reply(update, ui(admin.id, "scheduled"), reply_markup=back_keyboard())
+    return True
+
+async def process_scheduled_posts(context):
+    rows = db_fetchall("""
+        SELECT s.request_id FROM scheduled s
+        JOIN requests r ON r.id=s.request_id
+        WHERE s.status='waiting' AND s.publish_at <= ?
+        ORDER BY s.publish_at ASC LIMIT 20
+    """, (utc_iso(),))
+    for row in rows:
+        request = get_request(row["request_id"])
+        if not request or request["status"] != "scheduled":
+            db_execute("UPDATE scheduled SET status='cancelled' WHERE request_id=?", (row["request_id"],))
+            continue
+        sent = await publish_request_to_channel(context, request)
+        if sent:
+            with db_transaction() as connection:
+                connection.execute("UPDATE requests SET status='published', published_at=?, moderated_at=?, channel_message_id=?, updated=? WHERE id=? AND status='scheduled'",
+                                   (utc_iso(), utc_iso(), sent.message_id, utc_iso(), request["id"]))
+                connection.execute("UPDATE scheduled SET status='published' WHERE request_id=?", (request["id"],))
+            await notify_request_status(context, int(request["user_id"]), request["id"], "published")
+            log_moderation(request["id"], request["moderator_id"] or OWNER_ID, "scheduled_published")
+
+async def delete_published_request(update, context, request_id):
+    admin = update.effective_user
+    query = update.callback_query
+    if not admin or not query or not require_admin(admin.id):
+        await deny_admin_access(update); return
+    request = get_request(request_id)
+    if not request or request["status"] != "published":
+        await query.answer("Публикация уже недоступна.", show_alert=True); return
+    channel = get_channel()
+    try:
+        if request["channel_message_id"]:
+            await context.bot.delete_message(chat_id=channel, message_id=int(request["channel_message_id"]))
+    except TelegramError:
+        log.warning("Не удалось удалить сообщение публикации #%s из канала.", request_id)
+    db_execute("UPDATE requests SET status='deleted', deleted_at=?, deleted_by=?, updated=? WHERE id=?",
+               (utc_iso(), admin.id, utc_iso(), request_id))
+    db_execute("INSERT INTO deleted_requests(original_request_id,user_id,category,content,deleted_by,deleted_at,reason) VALUES(?,?,?,?,?,?,?)",
+               (request["id"], request["user_id"], request["category"], request["content"], admin.id, utc_iso(), "Удалено модератором"))
+    log_moderation(request_id, admin.id, "published_deleted")
+    await query.answer(ui(admin.id, "deleted"))
+    await query.edit_message_reply_markup(reply_markup=InlineKeyboardMarkup([[button("⬅️ К очереди", "admin:pending:0")]]))
+
+async def send_anonymous_admin_reply(update, context, request_id):
+    admin = update.effective_user
+    query = update.callback_query
+    if not admin or not query or not require_admin(admin.id):
+        await deny_admin_access(update); return
+    request = get_request(request_id)
+    if not request:
+        await query.answer("Обращение не найдено.", show_alert=True); return
+    set_user_mode(admin.id, "anonymous_admin_reply", {"request_id": int(request_id), "user_id": int(request["user_id"])})
+    await query.answer()
+    await safe_reply(update, ui(admin.id, "admin_reply_prompt"), reply_markup=cancel_keyboard())
+
+async def process_anonymous_admin_reply(update, context):
+    admin = update.effective_user
+    message = update.effective_message
+    if not admin or not message or not message.text or not require_admin(admin.id):
+        return False
+    session = get_user_session(admin.id)
+    if session.get("mode") != "anonymous_admin_reply":
+        return False
+    target = int(session["data"].get("user_id", 0))
+    request_id = int(session["data"].get("request_id", 0))
+    text = clean_text(message.text, 2000)
+    if len(text) < 2:
+        await safe_reply(update, "Ответ слишком короткий.")
+        return True
+    db_insert("INSERT INTO admin_replies(user_id,admin_id,request_id,message,created,delivered) VALUES(?,?,?,?,?,0)",
+              (target, admin.id, request_id, text, utc_iso()))
+    await send_user_notification(context, target, f"💬 <b>Анонимный ответ администрации</b>\n\n{escape_html(text)}", notification_type="admin_reply", force=True)
+    db_execute("UPDATE admin_replies SET delivered=1 WHERE user_id=? AND admin_id=? AND request_id=? ORDER BY id DESC LIMIT 1",
+               (target, admin.id, request_id))
+    log_action(admin.id, "anonymous_admin_reply", text, request_id=request_id, target_user_id=target)
+    clear_user_mode(admin.id)
+    await safe_reply(update, ui(admin.id, "admin_reply_sent"), reply_markup=back_keyboard())
+    return True
+
+async def process_v4_text_modes(update, context):
+    for handler in (
+        process_community_comment,
+        process_poll_question,
+        process_poll_options,
+        process_moderation_edit_text,
+        process_moderation_schedule,
+        process_anonymous_admin_reply,
+    ):
+        try:
+            if await handler(update, context):
+                return True
+        except Exception:
+            log.exception("Ошибка нового текстового режима")
+    return False
+
+
+def moderation_keyboard(request_id):
+    request_id = int(request_id)
+    return InlineKeyboardMarkup([
+        [button("✅ Принять", f"moderate:accept:{request_id}"),
+         button("❌ Отклонить", f"moderate:reject:{request_id}")],
+        [button("✏️ Текст", f"moderate:edit:{request_id}"),
+         button("📁 Категория", f"moderate:category:{request_id}")],
+        [button("👁 Предпросмотр", f"moderate:preview:{request_id}"),
+         button("🕒 Отложить", f"moderate:schedule:{request_id}")],
+        [button("⚠️ Предупреждение", f"moderate:warn:{request_id}"),
+         button("⭐ Приоритет", f"moderate:priority:{request_id}")],
+        [button("👤 Профиль", f"moderate:profile:{request_id}"),
+         button("💬 Ответить", f"moderate:reply:{request_id}")],
+        [button("🗑 Удалить публикацию", f"moderate:deletepub:{request_id}")],
+    ])
+
+async def moderation_callback_router(update, context):
+    query = update.callback_query
+    admin = update.effective_user
+    if query is None or admin is None or not query.data.startswith("moderate:"):
+        return
+    if not require_admin(admin.id):
+        await deny_admin_access(update); return
+    parts=query.data.split(":")
+    if len(parts)!=3:
+        await query.answer("Некорректная команда.", show_alert=True); return
+    action=parts[1]
+    try:
+        request_id=int(parts[2])
+    except ValueError:
+        await query.answer("Некорректный ID.", show_alert=True); return
+    if action=="accept": await moderate_accept_callback(update,context)
+    elif action=="reject": await moderate_reject_callback(update,context)
+    elif action=="warn": await moderate_warn_callback(update,context)
+    elif action=="priority": await moderate_priority_callback(update,context)
+    elif action=="profile": await moderate_profile_callback(update,context)
+    elif action=="edit": await start_moderation_edit(update,context,request_id)
+    elif action=="category": await start_moderation_category(update,context,request_id)
+    elif action=="preview":
+        request=get_request_for_moderation(request_id)
+        if not request:
+            await query.answer("Обращение не найдено.", show_alert=True); return
+        await query.answer()
+        await query.edit_message_text(
+            build_publication_text(request),
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup([[button("⬅️ К обращению",f"admin:request:{request_id}")]])
+        )
+    elif action=="schedule": await schedule_moderation_request(update,context,request_id)
+    elif action=="deletepub": await delete_published_request(update,context,request_id)
+    elif action=="reply": await send_anonymous_admin_reply(update,context,request_id)
+    else: await query.answer("Неизвестное действие.", show_alert=True)
+
+
+async def admin_reports_command(update, context):
+    admin = update.effective_user
+    if not admin or not require_admin(admin.id):
+        await deny_admin_access(update); return
+    rows = db_fetchall("""
+        SELECT pr.id, pr.request_id, pr.reason, pr.created, r.content
+        FROM publication_reports pr
+        LEFT JOIN requests r ON r.id=pr.request_id
+        WHERE pr.status='pending'
+        ORDER BY pr.id DESC LIMIT 30
+    """)
+    if not rows:
+        await safe_reply(update, "🚩 Жалоб пока нет.", reply_markup=back_keyboard("admin:panel"))
+        return
+    lines=["🚩 <b>ЖАЛОБЫ НА ПУБЛИКАЦИИ</b>",""]
+    buttons=[]
+    for row in rows:
+        preview=escape_html((row["content"] or "Медиа")[:100])
+        lines.append(f"#{row['id']} · публикация #{row['request_id']}\nПричина: {escape_html(row['reason'])}\n{preview}")
+        buttons.append([button(f"Открыть жалобу #{row['id']}", f"admin:report:{row['id']}")])
+    buttons.append([button("⬅️ Панель", "admin:panel")])
+    await safe_reply(update, "\n\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons))
+
+async def admin_report_callback(update, context, report_id):
+    admin=update.effective_user; query=update.callback_query
+    if not admin or not query or not require_admin(admin.id):
+        await deny_admin_access(update); return
+    row=db_fetchone("""
+        SELECT pr.*, r.content, r.status
+        FROM publication_reports pr
+        LEFT JOIN requests r ON r.id=pr.request_id
+        WHERE pr.id=?
+    """,(int(report_id),))
+    if not row:
+        await query.answer("Жалоба не найдена.", show_alert=True); return
+    text=(f"🚩 <b>ЖАЛОБА #{row['id']}</b>\n\n"
+          f"Публикация: #{row['request_id']}\n"
+          f"Причина: {escape_html(row['reason'])}\n"
+          f"Статус публикации: {escape_html(row['status'] or '—')}\n\n"
+          f"{escape_html(row['content'] or 'Медиа без текста')}")
+    await query.answer()
+    await query.edit_message_text(text, parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup([
+            [button("🗑 Удалить публикацию", f"admin:reportdelete:{row['id']}"),
+             button("✅ Закрыть жалобу", f"admin:reportclose:{row['id']}")],
+            [button("⬅️ Жалобы", "admin:reports")]
+        ]))
+
+async def admin_report_action(update, context, report_id, action):
+    admin=update.effective_user; query=update.callback_query
+    if not admin or not query or not require_admin(admin.id):
+        await deny_admin_access(update); return
+    row=db_fetchone("SELECT * FROM publication_reports WHERE id=?",(int(report_id),))
+    if not row:
+        await query.answer("Жалоба не найдена.", show_alert=True); return
+    if action=="delete":
+        await delete_published_request(update, context, int(row["request_id"]))
+        db_execute("UPDATE publication_reports SET status='resolved', moderator_id=?, moderated_at=? WHERE id=?",
+                   (admin.id, utc_iso(), int(report_id)))
+    else:
+        db_execute("UPDATE publication_reports SET status='closed', moderator_id=?, moderated_at=? WHERE id=?",
+                   (admin.id, utc_iso(), int(report_id)))
+        await query.answer("Жалоба закрыта.")
+        await query.edit_message_reply_markup(reply_markup=InlineKeyboardMarkup([[button("⬅️ Жалобы","admin:reports")]]))
+
+async def deletepost_command(update, context):
+    admin=update.effective_user
+    if not admin or not require_admin(admin.id):
+        await deny_admin_access(update); return
+    if not context.args:
+        await safe_reply(update, "Использование: /deletepost ID")
+        return
+    try:
+        request_id=int(context.args[0])
+    except ValueError:
+        await safe_reply(update, "ID должен быть числом."); return
+    request=get_request(request_id)
+    if not request:
+        await safe_reply(update, "Публикация не найдена."); return
+    if request["status"]!="published":
+        await safe_reply(update, "Эта публикация не имеет статуса published."); return
+    # Direct deletion without callback context.
+    try:
+        if request["channel_message_id"]:
+            await context.bot.delete_message(get_channel(), int(request["channel_message_id"]))
+    except TelegramError:
+        log.warning("Не удалось удалить публикацию #%s из канала.", request_id)
+    db_execute("UPDATE requests SET status='deleted', deleted_at=?, deleted_by=?, updated=? WHERE id=?",
+               (utc_iso(), admin.id, utc_iso(), request_id))
+    db_execute("INSERT INTO deleted_requests(original_request_id,user_id,category,content,deleted_by,deleted_at,reason) VALUES(?,?,?,?,?,?,?)",
+               (request["id"],request["user_id"],request["category"],request["content"],admin.id,utc_iso(),"Удалено администратором"))
+    log_moderation(request_id,admin.id,"published_deleted")
+    await safe_reply(update, ui(admin.id,"deleted"))
+
+_legacy_admin_callback_router = admin_callback_router
+
+async def admin_callback_router(update, context):
+    data = (update.callback_query.data or "") if update.callback_query else ""
+    if data == "admin:reports":
+        await admin_reports_command(update, context); return
+    if data.startswith("admin:report:"):
+        await admin_report_callback(update, context, int(data.split(":")[2])); return
+    if data.startswith("admin:reportdelete:"):
+        await admin_report_action(update, context, int(data.split(":")[2]), "delete"); return
+    if data.startswith("admin:reportclose:"):
+        await admin_report_action(update, context, int(data.split(":")[2]), "close"); return
+    await _legacy_admin_callback_router(update, context)
+
 def register_final_user_commands(application):
     """Регистрирует только базовые команды; остальные подключают свои модули."""
     application.add_handler(CommandHandler("start", start_command))
@@ -21983,6 +22625,8 @@ def register_final_user_commands(application):
     application.add_handler(CommandHandler("cancel", cancel_command))
     application.add_handler(CommandHandler("requests", requests_command))
     application.add_handler(CommandHandler("favorites", favorites_command))
+    application.add_handler(CommandHandler("notifications", notifications_command))
+    application.add_handler(CommandHandler("profile", profile_command))
     application.add_handler(CommandHandler("new", new_command))
 
 
@@ -21992,6 +22636,8 @@ def register_final_user_commands(application):
 
 def register_final_admin_commands(application):
     register_admin_commands(application)
+    application.add_handler(CommandHandler("deletepost", deletepost_command))
+    application.add_handler(CommandHandler("reports", admin_reports_command))
 
     register_profile_owner_commands(application)
 
@@ -22051,6 +22697,16 @@ async def final_post_init(application):
     final_database_initialization()
 
     register_version_3_jobs(application)
+    try:
+        if application.job_queue:
+            application.job_queue.run_repeating(
+                process_scheduled_posts,
+                interval=30,
+                first=5,
+                name="scheduled_publications",
+            )
+    except Exception:
+        log.exception("Не удалось запустить планировщик публикаций.")
 
     log.info(
         "%s: подготовка завершена.",
@@ -22140,6 +22796,10 @@ async def core_callback_router(update, context):
 
     if data.startswith("category:"):
         category = data.split(":", 1)[1]
+        session = get_user_session(user.id)
+        if session.get("mode") == "moderation_category" and is_admin(user.id):
+            await apply_moderation_category(update, context, category)
+            return
         await choose_request_category(
             update,
             context,
@@ -22167,20 +22827,23 @@ async def core_callback_router(update, context):
 
     if data == "rules":
         await query.answer()
+        rules_text = RULES_TEXT
+        if user_language(user.id) == "en":
+            rules_text = "📜 <b>RULES</b>\n\nBe respectful. Do not publish personal data or illegal content. The administration is not responsible for user submissions.\n\nBy using the bot you agree to these rules."
+        elif user_language(user.id) == "uk":
+            rules_text = "📜 <b>ПРАВИЛА</b>\n\nПоважай інших. Не публікуй персональні дані чи незаконний контент. Адміністрація не несе відповідальності за повідомлення користувачів."
+        elif user_language(user.id) == "pl":
+            rules_text = "📜 <b>ZASADY</b>\n\nSzanuj innych. Nie publikuj danych osobowych ani nielegalnych treści. Administracja nie odpowiada za wiadomości użytkowników."
+        elif user_language(user.id) == "be":
+            rules_text = "📜 <b>ПРАВІЛЫ</b>\n\nПаважай іншых. Не публікуй асабістыя дадзеныя або незаконны кантэнт. Адміністрацыя не нясе адказнасці за паведамленні карыстальнікаў."
         try:
             await query.edit_message_text(
-                RULES_TEXT,
+                rules_text,
                 parse_mode=ParseMode.HTML,
                 reply_markup=back_keyboard(),
             )
         except TelegramError:
-            await safe_send(
-                context,
-                user.id,
-                RULES_TEXT,
-                parse_mode=ParseMode.HTML,
-                reply_markup=back_keyboard(),
-            )
+            await safe_send(context, user.id, rules_text, parse_mode=ParseMode.HTML, reply_markup=back_keyboard())
         return
 
     if data == "cancel_action":
@@ -22202,6 +22865,10 @@ async def core_callback_router(update, context):
             context,
             max(0, page),
         )
+        return
+
+    if data == "settings:language":
+        await show_language_settings(update, context)
         return
 
     if data.startswith("language:"):
@@ -22229,63 +22896,134 @@ async def core_callback_router(update, context):
         )
         return
 
+    if data == "menu:games":
+        await query.answer()
+        await show_main_menu(update, context, edit=True)
+        return
+
+    if data.startswith("public:view:"):
+        try:
+            request_id = int(data.split(":", 2)[2])
+        except (ValueError, IndexError):
+            await query.answer("Invalid publication ID.", show_alert=True)
+            return
+        await show_publication(update, context, request_id)
+        return
+
+    if data.startswith("favorite:add:"):
+        parts = data.split(":")
+        if len(parts) != 4:
+            await query.answer("Invalid favorite action.", show_alert=True)
+            return
+        try:
+            item_id = int(parts[3])
+        except ValueError:
+            await query.answer("Invalid publication ID.", show_alert=True)
+            return
+        await add_favorite_callback(update, context, parts[2], item_id)
+        return
+
+    if data == "favorites":
+        await query.answer()
+        await show_favorites(update, context)
+        return
+
+    if data.startswith("comment:add:"):
+        try:
+            request_id = int(data.split(":")[2])
+        except (ValueError, IndexError):
+            await query.answer("Invalid publication ID.", show_alert=True); return
+        await community_comment_start(update, context, request_id)
+        return
+
+    if data.startswith("comments:view:"):
+        try:
+            request_id = int(data.split(":")[2])
+        except (ValueError, IndexError):
+            await query.answer("Invalid publication ID.", show_alert=True); return
+        await show_public_comments(update, context, request_id)
+        return
+
+    if data.startswith("report:publication:"):
+        try:
+            request_id = int(data.split(":")[2])
+        except (ValueError, IndexError):
+            await query.answer("Invalid publication ID.", show_alert=True); return
+        await report_publication_start(update, context, request_id)
+        return
+
+    if data.startswith("report:reason:"):
+        parts = data.split(":")
+        if len(parts) != 4:
+            await query.answer("Invalid report.", show_alert=True); return
+        try:
+            request_id = int(parts[2])
+        except ValueError:
+            await query.answer("Invalid publication ID.", show_alert=True); return
+        await report_publication_reason(update, context, request_id, parts[3])
+        return
+
+    if data.startswith("poll:vote:"):
+        parts=data.split(":")
+        if len(parts)!=4:
+            await query.answer("Invalid vote.", show_alert=True); return
+        try:
+            poll_id=int(parts[2]); option=int(parts[3])
+        except ValueError:
+            await query.answer("Invalid vote.", show_alert=True); return
+        await vote_community_poll(update, context, poll_id, option)
+        return
+
+    if data == "community:comments":
+        await query.answer("Открой публикацию и выбери «Комментарии».")
+        return
+
+    if data == "community:polls":
+        await show_community_polls(update, context)
+        return
+
+    if data == "community:poll:create":
+        await community_poll_start(update, context)
+        return
+
+    if data == "profile:me":
+        await query.answer()
+        await profile_command(update, context)
+        return
+
     if data.startswith("menu:"):
         section = data.split(":", 1)[1]
 
         section_data = {
             "anonymous": (
-                "🌑 <b>АНОНИМНЫЕ РАЗДЕЛЫ</b>\n\n"
-                "Здесь находятся анонимные функции бота.",
+                ui(user.id, "anonymous_title"),
                 [
-                    [
-                        button("🔐 Секретная комната", "feature:secretroom"),
-                        button("📦 Секретный ящик", "feature:secretbox"),
-                    ],
-                    [
-                        button("💡 Предложение", "feature:suggest"),
-                        button("🕰 Капсула времени", "feature:capsule"),
-                    ],
-                    [
-                        button("⬅️ Главное меню", "home"),
-                    ],
-                ],
-            ),
-            "games": (
-                "🎮 <b>ИГРЫ</b>\n\n"
-                "Раздел игр пока не содержит активных игровых кнопок "
-                "в этой версии бота.",
-                [
-                    [
-                        button("⬅️ Главное меню", "home"),
-                    ],
+                    [button(ui(user.id, "secret_room"), "feature:secretroom"),
+                     button(ui(user.id, "secret_box"), "feature:secretbox")],
+                    [button(ui(user.id, "community_suggest"), "feature:suggest"),
+                     button(ui(user.id, "capsule"), "feature:capsule")],
+                    [button(ui(user.id, "home"), "home")],
                 ],
             ),
             "community": (
-                "👥 <b>СООБЩЕСТВО</b>\n\n"
-                "Здесь доступны функции взаимодействия с сообществом.",
+                ui(user.id, "community_title"),
                 [
-                    [
-                        button("⭐ Рейтинг", "feature:rating"),
-                        button("🎯 Задания", "feature:tasks"),
-                    ],
-                    [
-                        button("💬 Поддержка", "support:list"),
-                    ],
-                    [
-                        button("⬅️ Главное меню", "home"),
-                    ],
+                    [button(ui(user.id, "profile"), "profile:me"),
+                     button(ui(user.id, "favorites"), "favorites")],
+                    [button(ui(user.id, "comments"), "community:comments"),
+                     button(ui(user.id, "polls"), "community:polls")],
+                    [button(ui(user.id, "create_poll"), "community:poll:create")],
+                    [button(ui(user.id, "rating"), "feature:rating"),
+                     button(ui(user.id, "tasks"), "feature:tasks")],
+                    [button(ui(user.id, "support"), "support:list")],
+                    [button(ui(user.id, "home"), "home")],
                 ],
             ),
             "time": (
-                "🕰 <b>ВРЕМЯ</b>\n\n"
-                "Функции, связанные со временем.",
+                ui(user.id, "time_title"),
                 [
-                    [
-                        button("🕰 Капсула времени", "feature:capsule"),
-                    ],
-                    [
-                        button("⬅️ Главное меню", "home"),
-                    ],
+                    [button(ui(user.id, "capsule"), "feature:capsule")],
+                    [button(ui(user.id, "home"), "home")],
                 ],
             ),
         }
@@ -22538,7 +23276,7 @@ def register_all_handlers(application):
             core_callback_router,
             pattern=(
                 r"^(new_request|home|settings|rules|cancel_action|help|"
-                r"search:start|category:.+|my_requests:.+|language:.+|menu:.+|feature:.+)$"
+                r"search:start|favorites|public:view:.+|favorite:add:.+|comments:view:.+|comment:add:.+|report:.+|poll:.+|profile:.+|community:.+|settings:.+|category:.+|my_requests:.+|language:.+|menu:.+|feature:.+)$"
             ),
         ),
     )
@@ -22606,69 +23344,4 @@ if __name__ == "__main__":
 # ============================================================
 
 # AUDIT: legacy direct-to-admin private-message logic intentionally disabled.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
-# The moderation queue is delivered only to the configured admin chat.
 # The moderation queue is delivered only to the configured admin chat.
