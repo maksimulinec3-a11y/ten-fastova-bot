@@ -3190,7 +3190,7 @@ def build_publication_footer():
 
     return get_setting(
         "publication_footer",
-        "\n\n🌑 Отправлено через «Тень Фастова»",
+        "\n\n📨 Отправлено через @AnonymFastivbot",
     )
 
 
@@ -3692,7 +3692,7 @@ TEXTS = {
 
 # Полные базовые системные тексты для новых языков.
 TEXTS["pl"] = {
-    "welcome": UI_TEXTS["pl"]["welcome"],
+    "welcome": "🌑 <b>Witamy w Cieniu Fastowa 3.0!</b>\n\nTutaj mieszkańcy Fastowa mogą anonimowo dzielić się historiami, zadawać pytania, szukać ludzi i dyskutować o wydarzeniach miasta.\n\nWybierz sekcję:",
     "new_request": "📨 <b>Nowe zgłoszenie</b>\n\nWybierz kategorię publikacji:",
     "request_text": "✍️ Teraz wyślij tekst zgłoszenia.\n\nMożesz również dołączyć zdjęcie lub film.",
     "request_sent": "✅ Twoje zgłoszenie zostało wysłane do administracji.\n\nNumer zgłoszenia: <b>#{request_id}</b>\nStatus: 🕓 Do sprawdzenia.",
@@ -3703,7 +3703,7 @@ TEXTS["pl"] = {
     "unknown_error": "⚠️ Wystąpił błąd. Spróbuj ponownie.",
 }
 TEXTS["be"] = {
-    "welcome": UI_TEXTS["be"]["welcome"],
+    "welcome": "🌑 <b>Вітаем у Цені Фастава 3.0!</b>\n\nТут жыхары Фастава могуць ананімна дзяліцца гісторыямі, задаваць пытанні, шукаць людзей і абмяркоўваць падзеі горада.\n\nВыберы раздзел:",
     "new_request": "📨 <b>Новы зварот</b>\n\nВыберы катэгорыю публікацыі:",
     "request_text": "✍️ Цяпер адпраў тэкст звароту.\n\nМожна таксама далучыць фота або відэа.",
     "request_sent": "✅ Твой зварот адпраўлены адміністрацыі.\n\nНумар: <b>#{request_id}</b>\nСтатус: 🕓 На праверцы.",
@@ -3714,7 +3714,7 @@ TEXTS["be"] = {
     "unknown_error": "⚠️ Адбылася памылка. Паспрабуй яшчэ раз.",
 }
 TEXTS["en"] = {
-    "welcome": UI_TEXTS["en"]["welcome"],
+    "welcome": "🌑 <b>Welcome to Shadow of Fastiv 3.0!</b>\n\nHere Fastiv residents can anonymously share stories, ask questions, find people and discuss city events.\n\nChoose a section:",
     "new_request": "📨 <b>New submission</b>\n\nChoose a publication category:",
     "request_text": "✍️ Now send the submission text.\n\nYou may also attach a photo or video.",
     "request_sent": "✅ Your submission was sent to the administration.\n\nSubmission: <b>#{request_id}</b>\nStatus: 🕓 Under review.",
@@ -6073,7 +6073,7 @@ async def show_publication(
     text = (
         f"{escape_html(get_category_title(request['category']))}\n\n"
         f"{content}\n\n"
-        "🌑 Отправлено через «Тень Фастова»"
+        "📨 Отправлено через @AnonymFastivbot"
     )
 
     await query.answer()
@@ -7952,7 +7952,7 @@ def build_publication_caption(request):
     )
 
     footer = (
-        "\n\n🌑 <i>Отправлено через «Тень Фастова»</i>"
+        "\n\n📨 <i>Отправлено через @AnonymFastivbot</i>"
     )
 
     result = (
@@ -7985,7 +7985,7 @@ def build_publication_text(request):
     return (
         f"{category}\n\n"
         f"{content}\n\n"
-        "🌑 <i>Отправлено через «Тень Фастова»</i>"
+        "📨 <i>Отправлено через @AnonymFastivbot</i>"
     )
 
 
@@ -13444,7 +13444,7 @@ def build_publication_caption(request):
     footer = (
         "\n\n"
         "━━━━━━━━━━━━━━\n"
-        "🌑 Отправлено через <b>Тень Фастова</b>"
+        "📨 Отправлено через <b>@AnonymFastivbot</b>"
     )
 
     caption = (
